@@ -32,6 +32,10 @@ function LiveUpdates({ chatPath }: { chatPath: string }) {
   page; Back and Forward onto an intercept's entry give that entry's page;
   Back out of it, a link to a page no intercept takes, a reload,
   `router.refresh()` or a direct visit at the intercept's URL read `null`.
+- A Back/Forward onto an intercept's entry that the server answers with the
+  URL's full page (its `when` no longer selects the intercept) now commits
+  that page as a full page: the hook reads `null`, and the history cache no
+  longer keeps the full page as the entry's intercept.
 - It changes with `usePathname()`, in the commit that brings the page it
   describes: a held navigation keeps the page on screen's value, and the
   commit that moves the address to the intercept's URL carries it, before the
