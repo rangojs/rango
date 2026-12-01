@@ -239,7 +239,7 @@ async function commit(
   urgent = false,
 ): Promise<void> {
   await act(async () => {
-    handle.complete(new URL(url, ORIGIN));
+    handle.complete(new URL(url, ORIGIN), null);
     const onUpdate = (update: NavigationUpdate) => {
       setTree(update.root as ReactNode);
       controller.setParams(update.metadata.params!);

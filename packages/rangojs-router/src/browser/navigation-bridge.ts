@@ -460,7 +460,7 @@ export function createNavigationBridge(
         store.setCurrentUrl(url);
 
         // Notify hooks — location updates, state stays idle
-        eventController.setLocation(targetUrl);
+        eventController.setLocation(targetUrl, interceptSourceUrl ?? null);
 
         // Handle post-navigation scroll
         handleNavigationEnd({ scroll: options.scroll });
@@ -984,7 +984,10 @@ export function createNavigationBridge(
             // popstate event: the page being left is on screen until here
             // (#1031, #1164). A restore that has to fetch gets its location
             // from tx.commit() instead (navigation-transaction.ts).
-            eventController.setLocation(new URL(url));
+            eventController.setLocation(
+              new URL(url),
+              isIntercept ? (interceptSourceUrl ?? null) : null,
+            );
             eventController.setParams(cachedParams);
             // The entry this handler found at the event, which the cached
             // tree was built for: history may have moved during the render.
@@ -1106,7 +1109,10 @@ export function createNavigationBridge(
         // left. The error boundary below replaces that page, and history is
         // already on the entry that failed: the hooks report that entry, in
         // the boundary's batch, and scroll restoration tracks it as shown.
-        eventController.setLocation(new URL(url));
+        eventController.setLocation(
+          new URL(url),
+          isIntercept ? (interceptSourceUrl ?? null) : null,
+        );
         ensureHistoryKey();
 
         const networkError = toNetworkError(error, {

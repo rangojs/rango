@@ -111,7 +111,7 @@ async function hydrate(
 /** A navigation that has started streaming, and an action in flight. */
 function moveLiveState(): void {
   controller.startNavigation("/items/8?tab=b");
-  controller.setLocation(new URL("http://localhost/items/8?tab=b"));
+  controller.setLocation(new URL("http://localhost/items/8?tab=b"), null);
   controller.setParams({ id: "8" });
   controller.startAction("src/actions.ts#saveItem", []);
 }

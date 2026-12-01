@@ -185,11 +185,14 @@ export function createNavigationTransaction(
       intercept,
       interceptSource: interceptSourceUrl,
     });
+    // What useInterceptSource reports for this commit: the source its entry
+    // records (the marks below, or the entry a traversal restored).
+    const shownSource = intercept ? (interceptSourceUrl ?? null) : null;
 
     if (cacheOnly) {
       const currentHandleData = eventController.getHandleState().data;
       store.cacheSegmentsForHistory(historyKey, segments, currentHandleData);
-      handle.complete(parsedUrl);
+      handle.complete(parsedUrl, shownSource);
       debugLog("[Browser] Cache-only commit, historyKey:", historyKey);
       return {};
     }
@@ -214,7 +217,7 @@ export function createNavigationTransaction(
       // unless the payload names it.
       store.rememberDisplayedEntry(opts.metadata);
       debugLog("[Browser] Store updated (action)");
-      handle.complete(parsedUrl);
+      handle.complete(parsedUrl, shownSource);
       return {};
     }
 
@@ -226,7 +229,7 @@ export function createNavigationTransaction(
           : window.history.state;
       store.rememberDisplayedEntry(opts.metadata);
       eventController.commitLocationState(entryState, opts.treeless);
-      handle.complete(parsedUrl);
+      handle.complete(parsedUrl, shownSource);
       debugLog("[Browser] Traversal committed, historyKey:", historyKey);
       return { scroll: { enabled: scroll } };
     }
@@ -246,7 +249,7 @@ export function createNavigationTransaction(
       opts.treeless,
     );
 
-    handle.complete(parsedUrl);
+    handle.complete(parsedUrl, shownSource);
 
     debugLog(
       "[Browser] Navigation committed, historyKey:",

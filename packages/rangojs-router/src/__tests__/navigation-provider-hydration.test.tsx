@@ -94,7 +94,7 @@ describe("NavigationProvider: a navigation committed during the hydration window
     // What a navigation commit does (navigation-bridge.ts): the location,
     // then the payload update in a transition, its handles with it.
     await act(async () => {
-      app.eventController.setLocation(new URL("http://localhost/next"));
+      app.eventController.setLocation(new URL("http://localhost/next"), null);
       auditTreeCause("navigation");
       commitInTransition(
         app.store.loaders,

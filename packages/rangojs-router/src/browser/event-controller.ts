@@ -202,8 +202,12 @@ export interface NavigationHandle extends Disposable {
   signal: AbortSignal;
   /** Start streaming and get a token to end it later */
   startStreaming(): StreamingToken;
-  /** Complete the navigation successfully */
-  complete(location: NavigationLocation): void;
+  /**
+   * Complete the navigation successfully. `interceptSource`: the page an
+   * intercept on this commit is open over (the entry's `sourceUrl` mark), or
+   * null when the commit shows no intercept.
+   */
+  complete(location: NavigationLocation, interceptSource: string | null): void;
   /** Whether navigation was completed successfully */
   readonly completed: boolean;
 }
@@ -287,7 +291,17 @@ export interface EventController {
 
   // Location of a commit no transaction completes: a shallow navigation, a
   // back/forward restored from the history cache, a back/forward that failed.
-  setLocation(location: NavigationLocation): void;
+  // `interceptSource` as NavigationHandle.complete takes it.
+  setLocation(
+    location: NavigationLocation,
+    interceptSource: string | null,
+  ): void;
+  /**
+   * The address (path, search and hash) of the page under the intercept the
+   * committed location shows, or null when it shows none. Set with the
+   * location, so useInterceptSource commits with usePathname.
+   */
+  getInterceptSource(): string | null;
 
   // Subscriptions
   subscribe(listener: StateListener): () => void;
@@ -605,6 +619,20 @@ export interface EventControllerConfig {
 }
 
 /**
+ * `source` (an intercept's `sourceUrl`, absolute or root-relative) as the
+ * path, search and hash of that page, resolved against the committed
+ * location. Null stays null: a commit without an intercept parses nothing.
+ */
+function pageAddress(
+  source: string | null,
+  at: NavigationLocation,
+): string | null {
+  if (source === null) return null;
+  const url = new URL(source, at);
+  return url.pathname + url.search + url.hash;
+}
+
+/**
  * Create an event controller for managing navigation and action state
  *
  * The controller uses a reactive model where:
@@ -659,6 +687,10 @@ export function createEventController(
     (typeof window !== "undefined"
       ? new URL(window.location.href)
       : new URL("/", "http://localhost"));
+
+  // getInterceptSource. A document load never renders an intercept
+  // (history-state.ts clearLocationStateOnDocumentLoad).
+  let interceptSource: string | null = null;
 
   let hadAnyConcurrentActions = false;
 
@@ -959,10 +991,11 @@ export function createEventController(
         };
       },
 
-      complete(newLocation: NavigationLocation) {
+      complete(newLocation: NavigationLocation, source: string | null) {
         if (currentNavigation === entry) {
           completed = true;
           location = newLocation;
+          interceptSource = pageAddress(source, newLocation);
           currentNavigation = null;
           if (openStreams > 0) streamingNavigation = abort;
           notify();
@@ -1000,8 +1033,9 @@ export function createEventController(
     }
   }
 
-  function setLocation(newLocation: NavigationLocation) {
+  function setLocation(newLocation: NavigationLocation, source: string | null) {
     location = newLocation;
+    interceptSource = pageAddress(source, newLocation);
     notify();
   }
 
@@ -1660,6 +1694,7 @@ export function createEventController(
     getActionState,
     getLocation: () => location,
     setLocation,
+    getInterceptSource: () => interceptSource,
 
     // Handles
     setHandleData,

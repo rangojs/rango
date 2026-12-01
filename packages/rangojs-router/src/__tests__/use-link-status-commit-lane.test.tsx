@@ -198,7 +198,7 @@ describe("useLinkStatus commit lane: a notification flushed inside another flow'
     expect(frames("/items/2")).toEqual(["idle:idle:1", "pending:loading:1"]);
 
     await act(async () => {
-      handle.complete(new URL("/items/2", ORIGIN));
+      handle.complete(new URL("/items/2", ORIGIN), null);
       held(tree("2", page.promise));
     });
     expect(frames("/items/2")).toEqual(["idle:idle:1", "pending:loading:1"]);
@@ -301,7 +301,7 @@ describe("useLinkStatus commit lane", () => {
       // (PartialUpdateConfig.fill.flush, flushSync(flushRouteState)).
       flushSync(() => controller.flushRouteState());
       expect(frames("/items/2")).toEqual(["idle:idle:1", "pending:loading:1"]);
-      handle.complete(new URL("/items/2", ORIGIN));
+      handle.complete(new URL("/items/2", ORIGIN), null);
       held(tree("2", holes.promise));
     });
     expect(frames("/items/2")).toEqual(["idle:idle:1", "pending:loading:1"]);
@@ -322,7 +322,7 @@ describe("useLinkStatus commit lane", () => {
     const handle = controller.startNavigation(`${ORIGIN}/items/2`);
     await notified();
     await act(async () => {
-      handle.complete(new URL("/items/2", ORIGIN));
+      handle.complete(new URL("/items/2", ORIGIN), null);
       onUpdate(tree("2"));
     });
 
@@ -331,7 +331,7 @@ describe("useLinkStatus commit lane", () => {
     // (skipLoadingState), in a transition React holds while it streams.
     const revalidation = deferred();
     await act(async () => {
-      controller.setLocation(new URL("/items/1", ORIGIN));
+      controller.setLocation(new URL("/items/1", ORIGIN), null);
       onUpdate(tree("1"));
     });
     const background = controller.startNavigation(`${ORIGIN}/items/1`, {
@@ -340,7 +340,7 @@ describe("useLinkStatus commit lane", () => {
     });
     await notified();
     await act(async () => {
-      background.complete(new URL("/items/1", ORIGIN));
+      background.complete(new URL("/items/1", ORIGIN), null);
       held(tree("1*", revalidation.promise));
     });
     await release(revalidation);
@@ -371,7 +371,7 @@ describe("useLinkStatus commit lane", () => {
     const handle = controller.startNavigation(`${ORIGIN}/items/2`);
     await notified();
     await act(async () => {
-      handle.complete(new URL("/items/2", ORIGIN));
+      handle.complete(new URL("/items/2", ORIGIN), null);
       held(tree("2", page.promise));
     });
     // server-action-bridge.ts refetchRoute: skipLoadingState.

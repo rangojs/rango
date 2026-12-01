@@ -1225,7 +1225,7 @@ describe("server-action-bridge refetch follows the screen", () => {
           window.history.state.key = pathname;
           historyKey = pathname;
           cache.set(pathname, { segments: [route], stale: false });
-          handle.complete(new URL(`http://localhost${pathname}`));
+          handle.complete(new URL(`http://localhost${pathname}`), null);
           handle[Symbol.dispose]();
         },
       };
@@ -1560,7 +1560,7 @@ describe("server-action-bridge follow-up", () => {
         handle,
         commit(source: string | null = null) {
           show(pathname, source);
-          handle.complete(new URL(`http://localhost${pathname}`));
+          handle.complete(new URL(`http://localhost${pathname}`), null);
           handle[Symbol.dispose]();
         },
       };
@@ -1954,7 +1954,7 @@ describe("server-action-bridge follow-up", () => {
     const click = t.navigate("/fill");
     const stream = click.handle.startStreaming();
     t.show("/fill");
-    click.handle.complete(new URL("http://localhost/fill"));
+    click.handle.complete(new URL("http://localhost/fill"), null);
     await t.respond(0, saved());
     await expect(call).resolves.toBe("saved");
     await t.flush();

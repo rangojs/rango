@@ -106,7 +106,7 @@ describe("useNavigation() while React holds a tree that waits for its fill", () 
   /** The commit: the stream of the fill stays open. */
   function commit(handle: ReturnType<EventController["startNavigation"]>) {
     const fill = handle.startStreaming();
-    handle.complete(new URL("http://localhost/next"));
+    handle.complete(new URL("http://localhost/next"), null);
     return fill;
   }
 
