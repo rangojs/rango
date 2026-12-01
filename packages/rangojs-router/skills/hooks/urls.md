@@ -71,7 +71,8 @@ function LiveUpdates({ chatPath }: { chatPath: string }) {
 Returns the path, search and hash of that page as a string, or `null` when
 the page on screen shows no intercept: no view is open, a reload, a
 `router.refresh()` or a direct visit rendered the intercepted URL's full
-page, or a failed navigation's error boundary replaced the page. A link from inside the intercept to another intercepted URL keeps the
+page, or the error boundary of a failed navigation or `prefetch: false`
+fill, or of an action request lost on the network, replaced the page. A link from inside the intercept to another intercepted URL keeps the
 same page; Back/Forward onto an intercept's entry gives that entry's page.
 It changes with `usePathname()` (see
 [When the URL hooks change](#when-the-url-hooks-change)), and being a string,

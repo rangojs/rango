@@ -1,6 +1,7 @@
 import { NetworkError, isNetworkError } from "../errors.js";
 import { RenderErrorThrower } from "../render-error-thrower.js";
 import type { UpdateSubscriber } from "./types.js";
+import type { EventController } from "./event-controller.js";
 import { createElement, startTransition } from "react";
 import { auditTreeCause } from "../suspense-audit.js";
 
@@ -25,19 +26,39 @@ export function toNetworkError(
 }
 
 /**
+ * The committed page an error tree replaces: the controller's location and
+ * the intercept source kept beside it (EventController).
+ */
+export type ErrorTreePage = Pick<
+  EventController,
+  "getLocation" | "getInterceptSource" | "setLocation"
+>;
+
+/**
  * Render an error into the segment tree via the onUpdate subscriber so the
  * nearest error boundary catches it. Wrapped in startTransition; RenderErrorThrower
  * throws during render (async rejections do not reach boundaries on their own).
  * Flagged inTransition like every tree handed over in a transition, so route
  * state that arrives after it (the failed navigation's idle) waits for its
  * commit (NavigationProvider's "anchor").
+ *
+ * The error tree is the root, so it replaces the whole page, the page under
+ * an open intercept included: the intercept source drops to null here, for
+ * every error tree (a failed navigation, back/forward, refresh or fill, an
+ * action's network error), before the tree is handed over, so
+ * useInterceptSource takes it in the tree's batch. The location stays the
+ * entry history is on.
  */
 function emitErrorToBoundary(
   onUpdate: UpdateSubscriber,
+  page: ErrorTreePage,
   error: unknown,
   pathname: string,
 ): void {
   if (process.env.NODE_ENV !== "production") auditTreeCause("error");
+  if (page.getInterceptSource() !== null) {
+    page.setLocation(page.getLocation(), null);
+  }
   startTransition(() => {
     onUpdate({
       root: createElement(RenderErrorThrower, { error }),
@@ -56,10 +77,11 @@ function emitErrorToBoundary(
  */
 export function emitNetworkError(
   onUpdate: UpdateSubscriber,
+  page: ErrorTreePage,
   error: NetworkError,
   pathname: string,
 ): void {
-  emitErrorToBoundary(onUpdate, error, pathname);
+  emitErrorToBoundary(onUpdate, page, error, pathname);
 }
 
 /**
@@ -72,10 +94,11 @@ export function emitNetworkError(
  */
 export function emitNavigationError(
   onUpdate: UpdateSubscriber,
+  page: ErrorTreePage,
   error: unknown,
   pathname: string,
 ): void {
-  emitErrorToBoundary(onUpdate, error, pathname);
+  emitErrorToBoundary(onUpdate, page, error, pathname);
 }
 
 /**

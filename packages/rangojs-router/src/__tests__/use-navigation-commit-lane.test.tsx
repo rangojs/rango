@@ -595,6 +595,7 @@ describe.each([
               update.inTransition ? "anchor" : "release",
             );
           },
+          controller,
           new NetworkError("offline", { url: "/items/1?tag=c" }),
           "/items/1",
         );
@@ -709,6 +710,7 @@ describe.each([
               update.inTransition ? "anchor" : "release",
             );
           },
+          controller,
           new NetworkError("offline", { url: "/items/1?tag=b" }),
           "/items/1",
         );

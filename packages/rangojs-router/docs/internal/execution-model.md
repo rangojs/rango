@@ -2047,10 +2047,16 @@ Here is how each hook gets there:
   `sourceUrl` marks; a back/forward: the restored entry's). So the source
   moves only where the location does, with it, and a back/forward reads what
   the first visit wrote. A document load starts at `null`, as start-up drops
-  the entry's marks. A navigation, back/forward or refresh that fails sets it
-  to `null` before its error tree is handed over (`navigation-bridge.ts`
-  `dropShownInterceptSource`): the error boundary replaces the whole page,
-  the page under an intercept included.
+  the entry's marks. Every error tree sets it to `null` before the tree is
+  handed over, in the one place they all pass through
+  (`network-error-handler.ts` `emitErrorToBoundary`, which takes the
+  controller): a navigation, back/forward or refresh that fails, a redirect
+  loop, a `prefetch: false` fill that fails and an action's network error.
+  The error tree is the root, so it replaces the whole page, the page under
+  an intercept included; the location stays the entry history is on. An
+  error boundary the server renders inside the tree (a segment that threw,
+  an action's error boundary) is part of the page's commit and leaves the
+  source as that commit set it.
 
 - While React holds a page, `useNavigation` applies one rule per field. It
   listens for the same "anchor" and "release" signals as `useHandle`

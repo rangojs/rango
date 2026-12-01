@@ -264,6 +264,7 @@ describe("a click that adopts a prefetch, and its fill", () => {
     let updates = 0;
     let fillRequest: { signal?: AbortSignal } | undefined;
     const updater = createPartialUpdater({
+      eventController: router.eventController,
       store: router.store,
       client: {
         fetchPartial: async (request: {

@@ -3,9 +3,11 @@ import {
   toNetworkError,
   isBackgroundSuppressible,
   emitNavigationError,
+  emitNetworkError,
 } from "../browser/network-error-handler";
 import { RenderErrorThrower } from "../render-error-thrower";
 import { NetworkError } from "../errors";
+import { makeEventController } from "./kit/event-controller.js";
 
 // ---------------------------------------------------------------------------
 // toNetworkError
@@ -117,7 +119,7 @@ describe("emitNavigationError", () => {
     const onUpdate = vi.fn();
     const err = new Error("undecodable Flight body");
 
-    emitNavigationError(onUpdate, err, "/blog/post-1");
+    emitNavigationError(onUpdate, makeEventController(), err, "/blog/post-1");
 
     expect(onUpdate).toHaveBeenCalledOnce();
     const update = onUpdate.mock.calls[0]![0];
@@ -132,7 +134,62 @@ describe("emitNavigationError", () => {
 
   it("accepts any thrown value, not only Error instances", () => {
     const onUpdate = vi.fn();
-    emitNavigationError(onUpdate, "boom", "/x");
+    emitNavigationError(onUpdate, makeEventController(), "boom", "/x");
     expect(onUpdate.mock.calls[0]![0].root.props.error).toBe("boom");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Every error tree replaces the whole page, the page under an open intercept
+// included: useInterceptSource reads null in the tree's batch.
+// ---------------------------------------------------------------------------
+
+describe("an error tree and the intercept source", () => {
+  const INTERCEPT = "http://localhost/shop/product/abc";
+
+  it.each([
+    {
+      label: "emitNavigationError",
+      emit: (onUpdate: (u: any) => void, page: any) =>
+        emitNavigationError(onUpdate, page, new Error("bad body"), "/x"),
+    },
+    {
+      label: "emitNetworkError",
+      emit: (onUpdate: (u: any) => void, page: any) =>
+        emitNetworkError(
+          onUpdate,
+          page,
+          new NetworkError("offline", { url: "/x" }),
+          "/x",
+        ),
+    },
+  ])(
+    "$label clears an open intercept's source before it hands the tree over, and keeps the location",
+    ({ emit }) => {
+      const controller = makeEventController({ url: INTERCEPT });
+      controller.setLocation(new URL(INTERCEPT), "/shop?sort=new");
+      expect(controller.getInterceptSource()).toBe("/shop?sort=new");
+      let sourceAtHandover: string | null | undefined;
+      const onUpdate = vi.fn(() => {
+        sourceAtHandover = controller.getInterceptSource();
+      });
+
+      emit(onUpdate, controller);
+
+      expect(onUpdate).toHaveBeenCalledOnce();
+      expect(sourceAtHandover).toBeNull();
+      expect(controller.getInterceptSource()).toBeNull();
+      expect(controller.getLocation().href).toBe(INTERCEPT);
+    },
+  );
+
+  it("touches no location when no intercept is open", () => {
+    const controller = makeEventController({ url: "/shop" });
+    const setLocation = vi.spyOn(controller, "setLocation");
+
+    emitNavigationError(vi.fn(), controller, new Error("bad body"), "/shop");
+
+    expect(setLocation).not.toHaveBeenCalled();
+    expect(controller.getInterceptSource()).toBeNull();
   });
 });

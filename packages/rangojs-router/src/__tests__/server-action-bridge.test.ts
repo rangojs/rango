@@ -356,6 +356,58 @@ describe("server-action-bridge revalidation render failure", () => {
   });
 });
 
+describe("server-action-bridge network error", () => {
+  // The network error tree replaces the whole page (emitErrorToBoundary), the
+  // page under an open intercept included: useInterceptSource reads null with
+  // it, as for a failed navigation.
+  it("an action from an open intercept whose response fails on the network reports no page under an intercept with its error tree", async () => {
+    stubWindow();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 200 })),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const INTERCEPT = "http://localhost/shop/product/abc";
+    const eventController = createEventController({
+      initialLocation: new URL(INTERCEPT),
+    });
+    // The intercept at INTERCEPT is open over /shop.
+    eventController.setLocation(new URL(INTERCEPT), "/shop");
+    let sourceAtHandover: string | null | undefined;
+    const onUpdate = vi.fn((_update: unknown) => {
+      sourceAtHandover = eventController.getInterceptSource();
+    });
+    const setServerCallback = vi.fn();
+    createServerActionBridge({
+      store: createMockStore() as any,
+      client: {} as any,
+      eventController,
+      deps: {
+        createTemporaryReferenceSet: vi.fn(() => ({})),
+        encodeReply: vi.fn(async () => ""),
+        createFromFetch: vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }),
+        setServerCallback,
+      } as any,
+      onUpdate,
+      renderSegments: vi.fn(async () => "tree"),
+    }).register();
+
+    await expect(
+      setServerCallback.mock.calls[0]![0]("hash#save", []),
+    ).rejects.toThrow(/Unable to connect/);
+
+    expect(onUpdate).toHaveBeenCalledOnce();
+    expect(onUpdate.mock.calls[0]![0]).toMatchObject({
+      metadata: { isError: true },
+    });
+    expect(sourceAtHandover).toBeNull();
+    expect(eventController.getInterceptSource()).toBeNull();
+    expect(eventController.getLocation().href).toBe(INTERCEPT);
+  });
+});
+
 describe("server-action-bridge loader that fails on its rerun", () => {
   // The action ran and returned; a loader it revalidates threw. The commit is
   // built by the real renderSegments, whose action lane hands the failed

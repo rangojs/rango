@@ -245,22 +245,12 @@ export function createNavigationBridge(
   // The latest back/forward: an earlier one's deferred restore yields to it.
   let popGeneration = 0;
 
-  /**
-   * An error tree (emitErrorToBoundary) replaces the whole page, the page
-   * under an open intercept included: useInterceptSource reads null with it.
-   * Called before the error tree is handed over, so the reader takes both in
-   * one batch. The location stays the entry history is on.
-   */
-  function dropShownInterceptSource(): void {
-    if (eventController.getInterceptSource() === null) return;
-    eventController.setLocation(eventController.getLocation(), null);
-  }
-
   // Create shared partial updater
   const fetchPartialUpdate = createPartialUpdater({
     store,
     client,
     onUpdate,
+    eventController,
     renderSegments,
     getVersion: () => version,
     fill: {
@@ -311,8 +301,7 @@ export function createNavigationBridge(
         `[rango] Server redirect loop: stopped after following ${hops} redirects, at ${url}`,
       );
       console.error(loopError.message);
-      dropShownInterceptSource();
-      emitNavigationError(onUpdate, loopError, url);
+      emitNavigationError(onUpdate, eventController, loopError, url);
       return;
     }
     return self.navigate(redirectUrl, {
@@ -732,7 +721,6 @@ export function createNavigationBridge(
           );
         }
 
-        dropShownInterceptSource();
         const networkError = toNetworkError(error, {
           url,
           operation: "navigation",
@@ -742,7 +730,7 @@ export function createNavigationBridge(
             "[Browser] Network error during navigation:",
             networkError,
           );
-          emitNetworkError(onUpdate, networkError, url);
+          emitNetworkError(onUpdate, eventController, networkError, url);
           return;
         }
 
@@ -752,7 +740,7 @@ export function createNavigationBridge(
         // silently. Prefetched responses funnel here too: a failed warm-prefetch
         // payload rejects on consumption and propagates to this catch.
         console.error("[Browser] Unprocessable navigation response:", error);
-        emitNavigationError(onUpdate, error, url);
+        emitNavigationError(onUpdate, eventController, error, url);
       } finally {
         clientUrlPresentation?.clear();
         tx[Symbol.dispose]();
@@ -806,7 +794,6 @@ export function createNavigationBridge(
           return;
         }
 
-        dropShownInterceptSource();
         const networkError = toNetworkError(error, {
           url: window.location.href,
           operation: "revalidation",
@@ -816,7 +803,12 @@ export function createNavigationBridge(
             "[Browser] Network error during refresh:",
             networkError,
           );
-          emitNetworkError(onUpdate, networkError, window.location.href);
+          emitNetworkError(
+            onUpdate,
+            eventController,
+            networkError,
+            window.location.href,
+          );
           return;
         }
 
@@ -824,7 +816,12 @@ export function createNavigationBridge(
         // popstate, so an unprocessable response must surface the error boundary
         // here too rather than become an uncaught rejection.
         console.error("[Browser] Unprocessable refresh response:", error);
-        emitNavigationError(onUpdate, error, window.location.href);
+        emitNavigationError(
+          onUpdate,
+          eventController,
+          error,
+          window.location.href,
+        );
       } finally {
         tx[Symbol.dispose]();
       }
@@ -1124,7 +1121,8 @@ export function createNavigationBridge(
         // already on the entry that failed: the hooks report that entry, in
         // the boundary's batch, and scroll restoration tracks it as shown.
         // The boundary replaces the whole tree, an intercept's source page
-        // included: no page is under an intercept (useInterceptSource).
+        // included: no page is under an intercept (useInterceptSource), as
+        // emitErrorToBoundary has it for every error tree.
         eventController.setLocation(new URL(url), null);
         ensureHistoryKey();
 
@@ -1137,14 +1135,14 @@ export function createNavigationBridge(
             "[Browser] Network error during popstate:",
             networkError,
           );
-          emitNetworkError(onUpdate, networkError, url);
+          emitNetworkError(onUpdate, eventController, networkError, url);
           return;
         }
 
         // Unprocessable response on a back/forward navigation: surface the
         // error boundary instead of an uncaught rejection (see navigate()).
         console.error("[Browser] Unprocessable popstate response:", error);
-        emitNavigationError(onUpdate, error, url);
+        emitNavigationError(onUpdate, eventController, error, url);
       } finally {
         tx[Symbol.dispose]();
       }

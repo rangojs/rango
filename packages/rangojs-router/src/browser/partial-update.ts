@@ -20,6 +20,7 @@ import { Defer } from "./defer.js";
 import {
   emitNavigationError,
   toNetworkError,
+  type ErrorTreePage,
 } from "./network-error-handler.js";
 import {
   hasActiveIntercept as hasActiveInterceptSlots,
@@ -116,6 +117,11 @@ export interface PartialUpdateConfig {
   store: NavigationStore;
   client: NavigationClient;
   onUpdate: UpdateSubscriber;
+  /**
+   * The router store's committed page: a fill that fails replaces it with
+   * an error tree, which clears its intercept source (emitErrorToBoundary).
+   */
+  eventController: ErrorTreePage;
   renderSegments: (
     segments: ResolvedSegment[],
     options?: RenderSegmentsOptions,
@@ -294,6 +300,7 @@ export function createPartialUpdater(
     store,
     client,
     onUpdate,
+    eventController,
     renderSegments,
     getVersion = () => undefined,
   } = config;
@@ -574,6 +581,7 @@ export function createPartialUpdater(
       // boundary takes over and no fallback is left waiting.
       emitNavigationError(
         onUpdate,
+        eventController,
         toNetworkError(error, { url, operation: "navigation" }) ?? error,
         url,
       );

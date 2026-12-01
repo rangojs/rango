@@ -436,6 +436,7 @@ describe("renderRoute: optimistic hook values settle in the page's commit (frame
     await act(async () => {
       emitNavigationError(
         (update) => router.store.emitUpdate(update),
+        router.eventController,
         new Error("unreadable response"),
         "/items/2",
       );

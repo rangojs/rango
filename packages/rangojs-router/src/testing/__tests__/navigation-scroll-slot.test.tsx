@@ -235,6 +235,7 @@ describe("an action refetch and a navigation's scroll", () => {
     // segments through this.
     const trees: ReactNode[] = [];
     const updater = createPartialUpdater({
+      eventController: router.eventController,
       store: router.store,
       client: {
         fetchPartial: async () => ({
