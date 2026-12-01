@@ -123,7 +123,13 @@ position `pagehide` saves under the entry is 0. The server renders the full
 page, the load drops `clearOnReload` slots as any document load does, and
 start-up's `clearLocationStateOnDocumentLoad` (`browser/history-state.ts`)
 drops the entry's `intercept`/`sourceUrl` marks, so the entry is a full page
-from then on. The decision precedes every store write, so a `beforeunload`
+from then on. An intercept entry fetched from its source page that the
+server answers with the full page (the intercept's `when` no longer selects
+it) commits as a full page: `partial-update.ts` commits it with
+`intercept: false`, and the traversal commit drops the entry's marks
+(`dropInterceptMarks`), so its marks, its history-cache key and
+`useInterceptSource` agree, and a later Back/Forward onto it restores that
+page from the cache. The decision precedes every store write, so a `beforeunload`
 that cancels the reload leaves the store describing the page on screen. In
 dev, an edit that changes the version clears the history cache, so a
 Back/Forward onto an intercept entry after it takes the same path.
@@ -2041,7 +2047,10 @@ Here is how each hook gets there:
   `sourceUrl` marks; a back/forward: the restored entry's). So the source
   moves only where the location does, with it, and a back/forward reads what
   the first visit wrote. A document load starts at `null`, as start-up drops
-  the entry's marks.
+  the entry's marks. A navigation, back/forward or refresh that fails sets it
+  to `null` before its error tree is handed over (`navigation-bridge.ts`
+  `dropShownInterceptSource`): the error boundary replaces the whole page,
+  the page under an intercept included.
 
 - While React holds a page, `useNavigation` applies one rule per field. It
   listens for the same "anchor" and "release" signals as `useHandle`

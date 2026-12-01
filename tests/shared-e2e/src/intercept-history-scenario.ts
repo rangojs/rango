@@ -158,6 +158,7 @@ export function runInterceptHistoryTests(
   }) => {
     await openIndex(page);
     await expectSource(page, "none");
+    await markDocument(page);
     await page.evaluate(() => {
       const w = window as unknown as {
         __IH_SOURCE_FRAMES__?: string[];

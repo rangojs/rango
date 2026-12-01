@@ -16,7 +16,8 @@ const readSource = (route: { interceptSource: string | null }) =>
  * is that page's own address. A link from inside the view to another
  * intercepted URL keeps it; Back/Forward onto an intercept's entry restores
  * it; a reload, a refresh or a direct visit renders the full page, so it
- * reads null there.
+ * reads null there, as it does once a failed navigation's error boundary
+ * replaced the page.
  *
  * Commits with usePathname: it updates when the page it describes commits,
  * not while a navigation is pending. The value is a string, so a reader

@@ -73,13 +73,16 @@ export const urlpatterns = urls(({ path, layout, intercept, loader, loading }) =
 | Back from the open intercept                          | The intercept closes; the source page stays          |
 | Back/Forward onto the intercept's entry               | The intercept over its source page                   |
 | The same, uncached, from a page other than the source | Full `<ProductPage />` page, as a document load      |
+| The same, fetched, when no intercept takes it now     | Full `<ProductPage />` page, in the same document    |
 
 Only a client navigation from the source page shows an intercept. Back/Forward
 restores an intercept's entry from the history cache (`initBrowserApp`'s
 `storeOptions.cacheSize`, 20 by default), or fetches it when its source page is
 on screen. From any other page (after a reload, or once the entry was evicted)
 it costs a full page load, from the top, which drops `clearOnReload` location
-state like any document load, and the entry is a full page from then on. In
+state like any document load, and the entry is a full page from then on. A
+fetched entry the server now answers with the full page (the intercept's
+`when` no longer selects it) is a full page from then on too. In
 dev, an edit that changes the app version clears the history cache, so the
 next Back/Forward onto an intercept entry takes that path.
 
@@ -122,8 +125,10 @@ export function ShopChrome() {
 | Link to `/shop/product/abc`: the intercept over `/shop`   | `"/shop/product/abc"` | `"/shop"`              |
 | Link inside it to `/shop/product/xyz`: the next intercept | `"/shop/product/xyz"` | `"/shop"` (same page)  |
 | Back/Forward onto an intercept's entry                    | the entry's URL       | the entry's page       |
+| The same, answered with the full page (see above)         | the entry's URL       | `null` (full page)     |
 | Back out of the intercept                                 | `"/shop"`             | `null`                 |
 | A reload, `router.refresh()` or a direct visit at its URL | `"/shop/product/abc"` | `null` (full page)     |
+| A navigation that fails: its error boundary replaces all  | the URL history is on | `null`                 |
 
 It changes with `usePathname()`, in the commit that brings the page it
 describes: a held navigation keeps the value of the page on screen, and the

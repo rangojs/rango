@@ -329,6 +329,46 @@ describe("createNavigationTransaction", () => {
       historyState = null;
       expect(commitKind({ traversal: true })).toBeNull();
     });
+
+    // partial-update.ts commits `intercept: false` when the server answers an
+    // intercept's entry with the full page. The entry must lose its marks, or
+    // the next back/forward onto it keys it as an intercept and misses the
+    // page cached here.
+    it("a back/forward onto an intercept entry drawn as the full page drops the entry's marks, so the next back/forward onto it finds the page cached", async () => {
+      const { generateHistoryKey } =
+        await import("../browser/navigation-store");
+      const url = "http://localhost/item/1";
+      historyState = {
+        intercept: true,
+        sourceUrl: "http://localhost/feed",
+        key: "entry-key",
+        idx: 3,
+        state: "kept",
+      };
+      const { store, eventController } = createTestContext(url);
+      const t = createNavigationTransaction(store, eventController, url);
+      t.commit({
+        url,
+        segmentIds: ["L0"],
+        segments: [{ id: "L0" } as any],
+        traversal: true,
+        intercept: false,
+      });
+      t[Symbol.dispose]();
+
+      expect(historyState).toEqual({ key: "entry-key", idx: 3, state: "kept" });
+      expect(eventController.getInterceptSource()).toBeNull();
+      // The key a later popstate onto this entry computes from it
+      // (navigation-bridge.ts handlePopstate).
+      const nextPopstateKey = generateHistoryKey(url, {
+        intercept: historyState.intercept === true,
+        interceptSource: historyState.sourceUrl,
+      });
+      expect(store.getHistoryKey()).toBe(nextPopstateKey);
+      expect(store.getCachedSegments(nextPopstateKey)?.segments).toHaveLength(
+        1,
+      );
+    });
   });
 
   // #1029: commit() hands the controller the entry state it pushed, restored

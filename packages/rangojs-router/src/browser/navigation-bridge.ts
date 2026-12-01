@@ -245,6 +245,17 @@ export function createNavigationBridge(
   // The latest back/forward: an earlier one's deferred restore yields to it.
   let popGeneration = 0;
 
+  /**
+   * An error tree (emitErrorToBoundary) replaces the whole page, the page
+   * under an open intercept included: useInterceptSource reads null with it.
+   * Called before the error tree is handed over, so the reader takes both in
+   * one batch. The location stays the entry history is on.
+   */
+  function dropShownInterceptSource(): void {
+    if (eventController.getInterceptSource() === null) return;
+    eventController.setLocation(eventController.getLocation(), null);
+  }
+
   // Create shared partial updater
   const fetchPartialUpdate = createPartialUpdater({
     store,
@@ -300,6 +311,7 @@ export function createNavigationBridge(
         `[rango] Server redirect loop: stopped after following ${hops} redirects, at ${url}`,
       );
       console.error(loopError.message);
+      dropShownInterceptSource();
       emitNavigationError(onUpdate, loopError, url);
       return;
     }
@@ -720,6 +732,7 @@ export function createNavigationBridge(
           );
         }
 
+        dropShownInterceptSource();
         const networkError = toNetworkError(error, {
           url,
           operation: "navigation",
@@ -793,6 +806,7 @@ export function createNavigationBridge(
           return;
         }
 
+        dropShownInterceptSource();
         const networkError = toNetworkError(error, {
           url: window.location.href,
           operation: "revalidation",
@@ -1109,10 +1123,9 @@ export function createNavigationBridge(
         // left. The error boundary below replaces that page, and history is
         // already on the entry that failed: the hooks report that entry, in
         // the boundary's batch, and scroll restoration tracks it as shown.
-        eventController.setLocation(
-          new URL(url),
-          isIntercept ? (interceptSourceUrl ?? null) : null,
-        );
+        // The boundary replaces the whole tree, an intercept's source page
+        // included: no page is under an intercept (useInterceptSource).
+        eventController.setLocation(new URL(url), null);
         ensureHistoryKey();
 
         const networkError = toNetworkError(error, {

@@ -17,6 +17,7 @@ import type { EventController, NavigationHandle } from "./event-controller.js";
 import { debugLog } from "./logging.js";
 import {
   buildHistoryState,
+  dropInterceptMarks,
   keptEntryState,
   mergeLocationState,
   pushHistoryWithIdx,
@@ -222,6 +223,9 @@ export function createNavigationTransaction(
     }
 
     if (traversal) {
+      // An intercept's entry drawn as the full page keeps no intercept marks,
+      // so its marks agree with historyKey and the source reported below.
+      if (!intercept) dropInterceptMarks();
       // The entry as history restored it, plus what the server adds.
       const entryState: unknown =
         serverState && Object.keys(serverState).length > 0

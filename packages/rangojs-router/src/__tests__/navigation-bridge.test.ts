@@ -53,6 +53,7 @@ function createEventController() {
     abortNavigation: vi.fn(),
     getHandleState: vi.fn(() => ({ data: {} })),
     getHydrationSnapshot: vi.fn(() => undefined),
+    getInterceptSource: vi.fn(() => null),
     commitLocationState: vi.fn(),
   };
 }

@@ -256,6 +256,30 @@ export function applyDocumentLocationState(
 }
 
 /**
+ * Drop the current entry's intercept marks (`intercept`, `sourceUrl`),
+ * keeping everything else on it (its scroll key and idx included). A
+ * back/forward onto an intercept's entry that the server answered as the
+ * URL's full page commits it as one (partial-update.ts): the entry, its
+ * history-cache key and useInterceptSource then agree, so a later traversal
+ * onto it restores that page from the cache. A refresh does the same through
+ * keptEntryState.
+ */
+export function dropInterceptMarks(): void {
+  const state: unknown = window.history.state;
+  if (
+    state === null ||
+    typeof state !== "object" ||
+    !("intercept" in state || "sourceUrl" in state)
+  ) {
+    return;
+  }
+  const next: Record<string, unknown> = { ...state };
+  delete next.intercept;
+  delete next.sourceUrl;
+  replaceCurrentHistoryState(next);
+}
+
+/**
  * Merge server-set location state into the current history entry and return
  * the entry state written. Readers see it when the caller commits it
  * (EventController.commitLocationState).
