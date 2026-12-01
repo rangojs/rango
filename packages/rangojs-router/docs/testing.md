@@ -119,7 +119,10 @@ response stream that stays open past the commit until the promise settles
 to `useNavigation().isStreaming` is testable. A back/forward onto the
 mounted entry or one a navigate() wrote restores that entry's page, as the
 history-cache restore does; a stale entry's revalidation and a restore that
-fetches stay at e2e. `router.prefetch(url)` keeps a page as a prefetch made
+fetches stay at e2e. `navigate(url, { intercept: true })` is a navigation the
+server intercepts: the page on screen stays under the view and the entry
+records it, so `useInterceptSource()` reads it there and after a back/forward
+onto the entry. `router.prefetch(url)` keeps a page as a prefetch made
 then carries it, and `router.action({ loaders, keepClientCache })` lands a
 server action's response through production's store, which marks every
 prefetch stale (#1329). A `navigate()` or an `action()` keeps a loader when

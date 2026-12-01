@@ -21,6 +21,11 @@ import {
  * to the source's route shows that page's data even when its params equal
  * the intercept's.
  *
+ * Throughout, useInterceptSource() (the layout's `ih-intercept-source`)
+ * reads the page under the open intercept and "none" on a full page, and
+ * commits with the URL: no frame shows the intercept's URL without its
+ * source, or the source page with one.
+ *
  * Fixture: intercept-held* in each app (the handler intercept links to the
  * next handler item, to the index, to /away, a page no intercept targets,
  * and to /list/<its id>, whose page shows its loader's id and opens
@@ -57,6 +62,28 @@ export function runInterceptHistoryTests(
     await expect(page.getByTestId("ih-handler-modal")).toBeVisible();
     await expect(page).toHaveURL(handlerUrl(1));
     await expect(page.getByTestId("ih-index")).toBeVisible();
+    await expectSource(page, options.basePath);
+  }
+
+  /** What useInterceptSource() reads in the layout. */
+  async function expectSource(page: Page, source: string): Promise<void> {
+    await expect(page.getByTestId("ih-intercept-source")).toHaveText(source);
+  }
+
+  /** The layout probe's frames and its source reader's commits so far. */
+  function readSourceLog(
+    page: Page,
+  ): Promise<{ frames: string[]; commits: number }> {
+    return page.evaluate(() => {
+      const w = window as unknown as {
+        __IH_SOURCE_FRAMES__?: string[];
+        __IH_SOURCE_COMMITS__?: number;
+      };
+      return {
+        frames: w.__IH_SOURCE_FRAMES__ ?? [],
+        commits: w.__IH_SOURCE_COMMITS__ ?? 0,
+      };
+    });
   }
 
   /** Index, then the intercept over it, then /away?n=1. */
@@ -80,6 +107,7 @@ export function runInterceptHistoryTests(
     await expect(page.getByTestId("ih-handler-modal")).toHaveCount(0);
     await expect(page.getByTestId("ih-index")).toHaveCount(0);
     await expect(page.getByTestId("ih-away")).toHaveCount(0);
+    await expectSource(page, "none");
   }
 
   /**
@@ -112,6 +140,7 @@ export function runInterceptHistoryTests(
     await expect(page.getByTestId("ih-index")).toBeVisible();
     await expect(page.getByTestId("ih-handler-page")).toHaveCount(0);
     await expect(page.getByTestId("ih-away")).toHaveCount(0);
+    await expectSource(page, options.basePath);
     expect(await isMarkedDocument(page)).toBe(true);
   }
 
@@ -120,8 +149,50 @@ export function runInterceptHistoryTests(
     await expect(page.getByTestId("ih-index")).toBeVisible();
     await expect(page.getByTestId("ih-handler-modal")).toHaveCount(0);
     await expect(page.getByTestId("ih-modal")).toHaveCount(0);
+    await expectSource(page, "none");
     expect(await isMarkedDocument(page)).toBe(true);
   }
+
+  test("useInterceptSource commits with the URL on every frame, and its reader commits only when the page under the intercept changes", async ({
+    page,
+  }) => {
+    await openIndex(page);
+    await expectSource(page, "none");
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __IH_SOURCE_FRAMES__?: string[];
+        __IH_SOURCE_COMMITS__?: number;
+      };
+      w.__IH_SOURCE_FRAMES__ = [];
+      w.__IH_SOURCE_COMMITS__ = 0;
+    });
+
+    await page.getByTestId("ih-open-handler").click();
+    await expectInterceptOverIndex(page, 1);
+    expect((await readSourceLog(page)).commits, "opened").toBe(1);
+
+    await page.getByTestId("ih-handler-intercept-next").click();
+    await expectInterceptOverIndex(page, 2);
+    await page.goBack();
+    await expectInterceptOverIndex(page, 1);
+    expect((await readSourceLog(page)).commits, "same page under it").toBe(1);
+
+    await page.goBack();
+    await expectIndexAlone(page);
+    await page.goForward();
+    await expectInterceptOverIndex(page, 1);
+
+    const { frames, commits } = await readSourceLog(page);
+    expect(commits, "closed, then opened again").toBe(3);
+    const index = new URL(options.url(options.basePath)).pathname;
+    const torn = frames.filter((frame) => {
+      const [pathname, source] = frame.split(" ");
+      return pathname === index
+        ? source !== "none"
+        : source !== options.basePath;
+    });
+    expect(torn, frames.join("\n")).toEqual([]);
+  });
 
   test("Back onto an intercept entry the history cache holds re-opens the intercept over its source page, in the same document", async ({
     page,
@@ -295,6 +366,7 @@ export function runInterceptHistoryTests(
     await page.getByTestId("ih-list-open-handler").click();
     await expect(page.getByTestId("ih-handler-modal-id")).toHaveText("2");
     await expect(page.getByTestId("ih-list-data")).toHaveText("1");
+    await expectSource(page, `${options.basePath}/list/1`);
 
     // /list/2 from /handler/2 over /list/1: equal to the intercept's params,
     // not to the page's under it.
@@ -303,6 +375,7 @@ export function runInterceptHistoryTests(
     await expect(page).toHaveURL(new RegExp(`${options.basePath}/list/2$`));
     await expect(page.getByTestId("ih-handler-modal")).toHaveCount(0);
     await expect(page.getByTestId("ih-list-data")).toHaveText("2");
+    await expectSource(page, "none");
     expect(await isMarkedDocument(page)).toBe(true);
   });
 

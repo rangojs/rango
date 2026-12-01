@@ -42,6 +42,7 @@
 | `useNavigation`                | Navigation controller state: `loading` from a `navigate()` call to its commit, else `idle`.                                                                                   |
 | `useRouter`                    | The router handle, including `.basename`.                                                                                                                                     |
 | `usePathname`                  | Current committed pathname.                                                                                                                                                   |
+| `useInterceptSource`           | The page under an intercept a `navigate(url, { intercept: true })` opened (its path, search and hash), else `null`; a back/forward onto its entry restores it.                |
 | `useSearchParams`              | Search params from the `request` URL.                                                                                                                                         |
 | `useNonce`                     | SEEDED CSP nonce (`options.nonce`), else `undefined` (the browser default).                                                                                                   |
 | `useLoader` / `useFetchLoader` | SEEDED loader data (read path, not run path). Held-navigation `isLoading` is modeled (below), and `load()` is answered from the seeds ([`load()`](#load-and-refresh-groups)). |
@@ -74,6 +75,9 @@ type RenderRouteResult = RenderResult & {
         // the response's stream: opens a task after the call, before the
         // commit, and stays open until the promise settles (isStreaming)
         streamUntil?: Promise<unknown>;
+        // the server intercepts it: the page on screen stays under the view
+        // and the pushed entry records it (useInterceptSource); no `loaders`
+        intercept?: boolean;
       },
     ): Promise<void>;
     // re-render the current location, as router.refresh() does:
@@ -240,7 +244,7 @@ it("lists no product twice while the next page loads", async () => {
 | back/forward onto the mounted entry or one a navigation wrote | `window.history.back()` inside `await act(async () => { ... })`: the entry's page is restored with its state, from the router's history cache (its segments' loader data, a `load()` refresh included, and its handle values), as production's restore is |
 | back/forward onto an entry the test wrote                     | `history.replaceState(entry, "")`, then `window.dispatchEvent(new Event("popstate"))` inside `act`: readers take the entry as history holds it (also how a `Def.write()` becomes visible)                                                                 |
 | a reader that mounts while a navigation is pending            | hold the navigation as in the row above, then mount the reader inside `await act(async () => { ... })`: it reads the entry on screen                                                                                                                      |
-| a server action's state, a redirect's, an intercept           | e2e                                                                                                                                                                                                                                                       |
+| a server action's state, a redirect's, an intercept's         | e2e                                                                                                                                                                                                                                                       |
 
 ### Definitions with `clearOnReload`
 
@@ -459,6 +463,7 @@ it("dims the held price while the next product streams", async () => {
 | `useNavigation().isStreaming` past the commit, `navigate(url, { streamUntil })`                      | Modeled: the stream opens a task after the call (`pendingUrl` clears) and ends when the promise settles or a newer navigation aborts it; settle it inside `await act(async () => ...)`.                                                                                                                                                                                                                                                   |
 | A navigation started while React holds a page (a newer click, a `transition: false` commit)          | `await router.navigate(...)` shows its page, with or without `act()`. A `<Link>` click goes inside `await act(async () => { ... })`: `fireEvent`'s synchronous `act()` drops React's retry of the held page.                                                                                                                                                                                                                              |
 | A back/forward restored from the history cache (`pop`)                                               | Modeled for the mounted entry and one a navigate() wrote: the page and its handle values come back, decided by `transition({ when })` as kind `"pop"`. A stale entry's revalidation and a restore that fetches: e2e.                                                                                                                                                                                                                      |
+| An intercepted navigation, `navigate(url, { intercept: true })`                                      | Modeled: the page on screen stays under the view with its data, the location moves to `url`, and the pushed entry records the page (`useInterceptSource()`), kept by a navigation from inside the view and restored by a back/forward onto its entry. `refresh()` renders the URL's full page. The view's own tree and loaders, and an `action()` from it (refused): e2e.                                                                 |
 | A click on a prefetch made before an action, `prefetch(url)`, `action({ loaders })`, `navigate(url)` | Modeled: the click commits the prefetch's data at once; once it settled, the page revalidates in Back's lane with the post-write data (`useNavigation().state` stays `idle`, nothing remounts). `router.revalidations()` lists each revalidation request (its URL and held segment ids), decided by production's guards. `action({ keepClientCache: true })` keeps the prefetch fresh: no revalidation. The prefetch request itself: e2e. |
 
 - Per-navigation seeds merge over the render-time `loaders`/`loaderData` for THAT navigation only; a later `navigate()` without `loaders` falls back to the render-time data.

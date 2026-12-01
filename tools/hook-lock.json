@@ -67,7 +67,12 @@
     "packages/rangojs-router/src/testing/__tests__/render-route-url-hooks-commit.test.tsx",
     "packages/rangojs-router/e2e/handles-overlap.test.ts",
     "tests/cloudflare-basic/e2e/handles-overlap.test.ts",
-    "tests/shared-e2e/src/handles-overlap-scenario.ts"
+    "tests/shared-e2e/src/handles-overlap-scenario.ts",
+    "packages/rangojs-router/src/__tests__/use-intercept-source.test.tsx",
+    "packages/rangojs-router/src/testing/__tests__/render-route-intercept-source.test.tsx",
+    "packages/rangojs-router/e2e/intercept-history.test.ts",
+    "tests/cloudflare-basic/e2e/intercept-history.test.ts",
+    "tests/shared-e2e/src/intercept-history-scenario.ts"
   ],
   "guardFiles": [
     "tools/hook-lock.json",

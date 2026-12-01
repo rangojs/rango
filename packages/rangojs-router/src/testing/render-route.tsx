@@ -77,9 +77,15 @@
  *     restore is; otherwise the tree keeps its location. A stale entry's
  *     revalidation on Back, a restore that fetches, a server action's
  *     location state, a redirect's and an intercept's are e2e territory.
+ *   - navigate(url, { intercept: true }) models a navigation the server
+ *     intercepts: the page on screen stays under the view and the entry
+ *     records it, as production's intercept commit does, so
+ *     useInterceptSource() reads it and a back/forward restores it. The
+ *     view's own tree and loaders, and an action from it, are e2e territory.
  * What it DOES cover: client hooks that read NavigationProvider /
  * OutletContext — useParams, useReverse, useHref, useMount, useNavigation,
- * useRouter, usePathname, useSearchParams, Outlet/useOutlet nesting and seeded
+ * useRouter, usePathname, useInterceptSource, useSearchParams,
+ * Outlet/useOutlet nesting and seeded
  * descendant pending state, useLoader/useFetchLoader (seeded data),
  * useLocationState (seeded, or written by a navigation), and useHandle
  * (seeded).

@@ -1,6 +1,6 @@
 ---
 name: intercept
-description: Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, or asking "how do I show this page in a modal".
+description: Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, asking "how do I show this page in a modal", or reading the address of the page under an open modal (useInterceptSource).
 argument-hint: [@slot-name] [route-to-intercept]
 ---
 
@@ -94,6 +94,46 @@ there. The page under it is the browser's copy, as on a link click: it
 keeps its last render, so it shows its pre-action data until the intercept
 closes. An action submitted from inside an open intercept leaves that page the
 same way.
+
+## Reading the Page Under the Intercept
+
+While an intercept is open, the address bar, `usePathname()` and
+`useNavigation().location` show the intercept's URL, and the page under it
+stays on screen. `useInterceptSource()` gives that page's own address: its
+path, search and hash, or `null` when the page on screen shows no intercept.
+A page that reads its own loaders or reacts to the address tells "a modal is
+open over me" from "I was left" by it:
+
+```tsx
+"use client";
+import { useInterceptSource, usePathname } from "@rangojs/router/client";
+
+export function ShopChrome() {
+  const pathname = usePathname(); // "/shop/product/abc" while the modal is open
+  const source = useInterceptSource(); // "/shop?sort=new" while it is open, else null
+  const page = source ?? pathname; // the page this chrome belongs to
+  return <ShopTabs active={page} dimmed={source !== null} />;
+}
+```
+
+| On screen                                                 | `usePathname()`       | `useInterceptSource()` |
+| --------------------------------------------------------- | --------------------- | ---------------------- |
+| `/shop`, no intercept                                     | `"/shop"`             | `null`                 |
+| Link to `/shop/product/abc`: the intercept over `/shop`   | `"/shop/product/abc"` | `"/shop"`              |
+| Link inside it to `/shop/product/xyz`: the next intercept | `"/shop/product/xyz"` | `"/shop"` (same page)  |
+| Back/Forward onto an intercept's entry                    | the entry's URL       | the entry's page       |
+| Back out of the intercept                                 | `"/shop"`             | `null`                 |
+| A reload, `router.refresh()` or a direct visit at its URL | `"/shop/product/abc"` | `null` (full page)     |
+
+It changes with `usePathname()`, in the commit that brings the page it
+describes: a held navigation keeps the value of the page on screen, and the
+commit that moves the address to the intercept's URL carries the source with
+it, before the intercept's own segment has streamed or drawn. It is a string,
+so a reader renders only when the address under the intercept changes: other
+navigations, loader data and handle values do not render it. Inside an
+optimistically rendered `clientUrls()` destination it reads `null`: no
+intercept takes that destination. Tested with `renderRoute`'s
+`router.navigate(url, { intercept: true })` (`/testing`).
 
 ## Intercept with Layout
 

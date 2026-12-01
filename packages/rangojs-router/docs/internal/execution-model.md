@@ -2022,15 +2022,27 @@ destination commits. A reader of two hooks never sees half of each.
 
 Here is how each hook gets there:
 
-- `usePathname`, `useSearchParams`, `useParams` and `useNavigation` take the
-  destination in the lane of the tree. `NavigationProvider`'s update
-  subscriber calls `EventController.flushRouteState()` inside the payload
-  update, so the controller's notification runs in that update's lane rather
-  than on its debounce timer (#1164; see the route-state atomicity entry in
-  `feature-map.md`). The three URL hooks take the release too, on the
-  handle channel, and compare it as `useNavigation` does (below). The four
-  share one setter, `useRouteState` in `browser/react/use-route-state.ts`;
-  the URL hooks read through its `useUrlValue`.
+- `usePathname`, `useSearchParams`, `useParams`, `useInterceptSource` and
+  `useNavigation` take the destination in the lane of the tree.
+  `NavigationProvider`'s update subscriber calls
+  `EventController.flushRouteState()` inside the payload update, so the
+  controller's notification runs in that update's lane rather than on its
+  debounce timer (#1164; see the route-state atomicity entry in
+  `feature-map.md`). The four URL hooks take the release too, on the handle
+  channel, and compare it as `useNavigation` does (below). The five share one
+  setter, `useRouteState` in `browser/react/use-route-state.ts`; the URL
+  hooks read through its `useUrlValue`.
+
+  `useInterceptSource` reads the page under an open intercept, which the
+  controller keeps beside the location: `NavigationHandle.complete` and
+  `setLocation` take the location and the source together (a required
+  argument), and every commit site passes the source its history entry
+  records (`navigation-transaction.ts` commit: the entry's `intercept` /
+  `sourceUrl` marks; a back/forward: the restored entry's). So the source
+  moves only where the location does, with it, and a back/forward reads what
+  the first visit wrote. A document load starts at `null`, as start-up drops
+  the entry's marks.
+
 - While React holds a page, `useNavigation` applies one rule per field. It
   listens for the same "anchor" and "release" signals as `useHandle`
   (below). Between them, every notification that carries no signal goes

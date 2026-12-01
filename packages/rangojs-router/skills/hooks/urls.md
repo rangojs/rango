@@ -49,6 +49,34 @@ function CurrentPage() {
 
 Returns the pathname string without search params or hash. It is the pathname of the page on screen: it changes when a navigation's destination commits, Back/Forward included (see [When the URL hooks change](#when-the-url-hooks-change)).
 
+### useInterceptSource()
+
+The address of the page under an open intercept (a modal or drawer an
+`intercept()` renders over the page, see `/intercept`), or `null`:
+
+```tsx
+"use client";
+import { useInterceptSource, usePathname } from "@rangojs/router/client";
+
+// Rendered by the /chat/:id page.
+function LiveUpdates({ chatPath }: { chatPath: string }) {
+  const pathname = usePathname(); // "/settings" while a drawer is open over the chat
+  const source = useInterceptSource(); // "/chat/42" while it is open, else null
+  // The chat is on screen as itself, or under the drawer: keep it live.
+  useSubscription(chatPath, pathname === chatPath || source === chatPath);
+  return null;
+}
+```
+
+Returns the path, search and hash of that page as a string, or `null` when
+the page on screen shows no intercept: no view is open, or a reload, a
+`router.refresh()` or a direct visit rendered the intercepted URL's full
+page. A link from inside the intercept to another intercepted URL keeps the
+same page; Back/Forward onto an intercept's entry gives that entry's page.
+It changes with `usePathname()` (see
+[When the URL hooks change](#when-the-url-hooks-change)), and being a string,
+it renders its reader only when that address changes.
+
 ### useSearchParams()
 
 Read and write the current URL search params (React Router-style tuple):
@@ -114,8 +142,8 @@ Back/Forward still restores its scroll. A `revalidate: false` update still scrol
 
 ### When the URL hooks change
 
-`usePathname()`, `useSearchParams()` and `useParams()` describe the page on
-screen. They change in the commit that shows a navigation's destination, not
+`usePathname()`, `useSearchParams()`, `useParams()` and
+`useInterceptSource()` describe the page on screen. They change in the commit that shows a navigation's destination, not
 when the navigation starts. That holds for Back/Forward as it does for a link
 click or `router.push()`.
 

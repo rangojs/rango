@@ -1,7 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Link, useHandle, useLoader } from "@rangojs/router/client";
+import { memo, useLayoutEffect, type ReactNode } from "react";
+import {
+  Link,
+  useHandle,
+  useInterceptSource,
+  useLoader,
+  usePathname,
+} from "@rangojs/router/client";
 import type { LoaderDefinition } from "@rangojs/router";
 import {
   interceptHeldAction,
@@ -15,6 +21,30 @@ import {
   InterceptPushLoader,
   InterceptRerunLoader,
 } from "./intercept-held.defs.js";
+
+// useInterceptSource probes (intercept-history-scenario): the address of the
+// page under the open intercept, and a log of every commit of the layout's
+// chrome as "<pathname> <source>", so a spec can tell that no frame showed
+// the intercept's URL without its source page, or the reverse.
+// SourceCommits counts the commits of a reader of the hook alone.
+const SourceCommits = memo(function InterceptHeldSourceCommits() {
+  const source = useInterceptSource();
+  useLayoutEffect(() => {
+    const w = window as unknown as { __IH_SOURCE_COMMITS__?: number };
+    w.__IH_SOURCE_COMMITS__ = (w.__IH_SOURCE_COMMITS__ ?? 0) + 1;
+  });
+  return <span data-testid="ih-intercept-source">{source ?? "none"}</span>;
+});
+
+export function InterceptHeldSourceProbe() {
+  const pathname = usePathname();
+  const source = useInterceptSource();
+  useLayoutEffect(() => {
+    const w = window as unknown as { __IH_SOURCE_FRAMES__?: string[] };
+    (w.__IH_SOURCE_FRAMES__ ??= []).push(`${pathname} ${source ?? "none"}`);
+  });
+  return <SourceCommits />;
+}
 
 export function InterceptHeldCrumbsBar() {
   const crumbs = useHandle(InterceptHeldCrumbs) ?? [];
