@@ -1491,18 +1491,17 @@ export async function renderRoute(
       : undefined;
     const nextUrl = new URL(target, TEST_ORIGIN);
     const match = resolve(nextUrl.pathname);
-    const seeds =
-      interceptSource !== null && shown
-        ? shown.seeds
-        : seedLoaders(navOptions?.seeds ?? loaderData, navOptions?.loaders);
-    const built = buildSegments(routes, match.params, seeds, mount);
-    // refresh() re-runs every loader, as production's router.refresh() does.
-    const segments =
-      interceptSource !== null
-        ? (shown?.segments ?? initialSegments)
-        : navOptions?.sameEntry
-          ? built
-          : keepHeldLoaders(built, seeds);
+    let seeds: Record<string, unknown>;
+    let segments: ResolvedSegment[];
+    if (interceptSource !== null) {
+      seeds = shown?.seeds ?? { ...loaderData };
+      segments = shown?.segments ?? initialSegments;
+    } else {
+      seeds = seedLoaders(navOptions?.seeds ?? loaderData, navOptions?.loaders);
+      const built = buildSegments(routes, match.params, seeds, mount);
+      // refresh() re-runs every loader, as production's router.refresh() does.
+      segments = navOptions?.sameEntry ? built : keepHeldLoaders(built, seeds);
+    }
     const metadata = makeMetadata(nextUrl.pathname, segments, match.params);
     // The destination's handle pushes arrive on the response's handle
     // stream, as production's do, behind the page's commit.

@@ -1090,6 +1090,90 @@ describe("partial-update", () => {
     });
   });
 
+  // The commit's intercept marks decide the entry's history key and what
+  // useInterceptSource reports (navigation-transaction.ts). A back/forward
+  // binds its entry's marks; the answer decides what is drawn.
+  describe("a back/forward onto an intercept entry it fetches", () => {
+    const commitOverrides = async (opts: {
+      traversal: boolean;
+      slots?: Record<string, { active: boolean }>;
+    }) => {
+      vi.stubGlobal("window", {
+        location: {
+          origin: "http://localhost",
+          href: "http://localhost/item/1",
+        },
+      });
+      const store = makeNavigationStore({
+        initialSegments: [seg("L0", { type: "layout" }), seg("L0R0")],
+        url: "http://localhost/feed",
+      });
+      const { client } = createMockClient({
+        metadata: {
+          isPartial: true,
+          segments: [seg("L0R1")],
+          matched: ["L0", "L0R1"],
+          diff: ["L0R1"],
+          ...(opts.slots && { slots: opts.slots }),
+        },
+      });
+      const tx = { ...createMockTx(), traversal: opts.traversal };
+      const updater = createPartialUpdater({
+        getVersion: () => undefined,
+        store,
+        client: client as any,
+        onUpdate: vi.fn(),
+        renderSegments: vi.fn(async () => "tree"),
+      });
+      await updater(
+        "http://localhost/item/1",
+        undefined,
+        false,
+        undefined,
+        tx,
+        {
+          type: "navigate",
+          interceptSourceUrl: "http://localhost/feed",
+        },
+      );
+      const overrides = (tx.commit.mock.calls as any[][])[0]![2];
+      return {
+        intercept: overrides.intercept,
+        interceptSourceUrl: overrides.interceptSourceUrl,
+        storeSource: store.getInterceptSourceUrl(),
+      };
+    };
+
+    it("commits the intercept over its source when the answer shows it", async () => {
+      expect(
+        await commitOverrides({
+          traversal: true,
+          slots: { "@modal": { active: true } },
+        }),
+      ).toEqual({
+        intercept: true,
+        interceptSourceUrl: "http://localhost/feed",
+        storeSource: "http://localhost/feed",
+      });
+    });
+
+    it("commits the full page, not an intercept, when the answer shows none", async () => {
+      expect(await commitOverrides({ traversal: true })).toEqual({
+        intercept: false,
+        interceptSourceUrl: undefined,
+        storeSource: null,
+      });
+    });
+
+    it("a forward navigation's commit keeps its own marks: nothing is overridden", async () => {
+      expect(await commitOverrides({ traversal: false })).toEqual({
+        intercept: undefined,
+        interceptSourceUrl: undefined,
+        storeSource: null,
+      });
+    });
+  });
+
   describe("intercept segment filtering", () => {
     it("filters intercept segments from segmentIds when leavingIntercept", async () => {
       const layout = seg("L0", { type: "layout" });

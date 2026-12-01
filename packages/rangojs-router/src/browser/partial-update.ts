@@ -1158,11 +1158,16 @@ export function createPartialUpdater(
       const serverLocationState = payload.metadata?.locationState;
       const overrides: CommitOverrides = {
         metadata: payload.metadata,
-        ...(isInterceptResponse && {
-          scroll: false,
-          intercept: true,
-          interceptSourceUrl: effectiveInterceptSource,
-        }),
+        ...(isInterceptResponse
+          ? {
+              scroll: false,
+              intercept: true,
+              interceptSourceUrl: effectiveInterceptSource,
+            }
+          : // A back/forward binds its entry's intercept marks (handlePopstate).
+            // An answer that renders no intercept draws the full page: it is
+            // not keyed, nor reported (useInterceptSource), as one.
+            tx.traversal && { intercept: false }),
         ...(serverLocationState && { serverState: serverLocationState }),
       };
       // A refetch that held an action's boundary commits only while the page
@@ -1355,6 +1360,11 @@ export function createPartialUpdater(
       const { scroll: fullScroll } = tx.commit(segmentIds, segments, {
         metadata: payload.metadata,
         ...(fullUpdateServerState && { serverState: fullUpdateServerState }),
+        // As in the partial branch: a back/forward drawn as a full page.
+        ...(tx.traversal &&
+          !hasActiveInterceptSlots(payload.metadata?.slots) && {
+            intercept: false,
+          }),
       });
 
       const fullHasTransition = shouldStartViewTransition(

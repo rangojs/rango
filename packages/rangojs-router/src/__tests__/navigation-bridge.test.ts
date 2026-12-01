@@ -112,12 +112,14 @@ describe("navigation-bridge revalidate: false", () => {
       "/products?color=blue",
     );
 
-    // Event controller should have been notified with new location
+    // Event controller should have been notified with new location, and no
+    // intercept: the entry it pushed carries none.
     expect(setLocation).toHaveBeenCalledWith(
       expect.objectContaining({
         pathname: "/products",
         search: "?color=blue",
       }),
+      null,
     );
 
     // Segments should have been cached for the new history key
