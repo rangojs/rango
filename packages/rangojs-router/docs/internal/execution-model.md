@@ -107,6 +107,17 @@ render: after an action's redirect into an intercept, it shows its
 pre-action data until the intercept closes, as after an action submitted
 from inside the intercept.
 
+An intercept's `when` also runs once per page render, outside any navigation,
+with only `from` set: the page as the origin of its next navigation (the
+intercept's source while one is open). `buildMatchResult` leaves the target
+out of the payload's `interceptTargets` when one selector read nothing but
+`from` and returned `false` (`interceptRejectsOrigin`,
+`router/intercept-resolution.ts`), so a `clientUrls()` link from that page
+draws its destination at once. Every other field is a getter that only
+records the read: a selector that reads one, throws or returns anything else
+decides nothing, is not logged or reported, and keeps the target listed. The
+navigation itself evaluates `when` as above, unchanged.
+
 Only a client navigation from the source page shows an intercept, and the
 browser keeps it that way on Back/Forward (`navigation-bridge.ts`
 `handlePopstate`). An intercept entry the history cache restores re-opens the

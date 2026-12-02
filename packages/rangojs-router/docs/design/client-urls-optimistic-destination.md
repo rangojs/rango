@@ -52,7 +52,7 @@ Decisions taken with the maintainer (2026-09-12):
 | Same-route param/search nav                                    | current content held, `pending=true`, `transition()` opt-in for param navs | held for every group route: the group-keyed segment reconciles in place (phase two) |
 | Fully prefetched click                                         | commits from cache with no fallback frame                                  | unchanged; the optimistic branch is replaced by the commit in the same beat         |
 | Middleware or loader redirect / error                          | optimistic branch discarded at commit                                      | unchanged                                                                           |
-| Intercept target                                               | local presentation declined                                                | unchanged                                                                           |
+| Intercept target                                               | local presentation declined                                                | unchanged, except where a `when` reading only `from` rejects the page               |
 | Hard load                                                      | shell after middleware and `ssr: "await"` loaders                          | unchanged                                                                           |
 
 The same-route row is deliberately untouched: held data and `revalidate()`

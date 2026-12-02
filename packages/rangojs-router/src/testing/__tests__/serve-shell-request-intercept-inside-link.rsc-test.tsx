@@ -195,7 +195,9 @@ describe("a link inside an open intercept", () => {
     expect(sent.some((id) => id.includes(".@modalD0."))).toBe(true);
     expect(result.flight).toContain("modal");
     expect(result.flight).not.toContain("item page");
-    expect(froms).toEqual(["/list/1"]);
+    // The navigation's when(), then the page's interceptTargets judged with
+    // the source as the next navigation's origin.
+    expect(froms).toEqual(["/list/1", "/list/1"]);
     expect(loaderRuns).toEqual(["2", "1"]);
   });
 

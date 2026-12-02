@@ -20,6 +20,7 @@ import {
   expectParamMountInterceptOpens,
   expectParamMountLocaleSwitchNavigates,
   expectCompetingServerRouteGetsNoFrame,
+  expectFromOnlyInterceptKeepsTheFrame,
   expectReturnToCommittedRouteFromOptimisticFrameShowsTheDestination,
 } from "@shared/e2e";
 
@@ -295,6 +296,15 @@ function clientUrlsTests(f: ReturnType<typeof useFixture>): void {
     await expect(testId(page, "ci-item-loader")).toHaveText(
       "client-urls-item:alpha",
     );
+  });
+
+  test("an intercept whose when() reads only from keeps the frame on a page it rejects and opens from the page it accepts", async ({
+    page,
+  }) => {
+    using _ = expectNoPageError(page);
+    await expectFromOnlyInterceptKeepsTheFrame(page, {
+      url: (pathname) => f.url(pathname),
+    });
   });
 
   test("intercept claims a client target from a same-group origin without local presentation", async ({

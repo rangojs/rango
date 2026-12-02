@@ -160,6 +160,11 @@ import clientUrlsVarsPatterns from "./urls/client-urls-vars.js";
 import clientUrlsSsrSignalsPatterns from "./urls/client-urls-ssr-signals.js";
 import { clientUrlsVarsMiddleware } from "./urls/client-urls-vars-shared.js";
 import clientUrlsInterceptPatterns from "./urls/client-urls-intercept.js";
+import clientUrlsFromOnlyPatterns from "./urls/client-urls-from-only.js";
+import {
+  ClientUrlsFromOnlySheet,
+  ClientUrlsFromOnlyShell,
+} from "./urls/client-urls-from-only.server.js";
 import clientUrlsTransitionPatterns from "./urls/client-urls-transition.js";
 import clientUrlsActionPatterns from "./urls/client-urls-action.js";
 import { staleDefaultsPatterns } from "./urls/stale-defaults.js";
@@ -1125,6 +1130,18 @@ export const urlpatterns = urls(
       include("/client-urls-intercept", clientUrlsInterceptPatterns, {
         name: "clientIntercept",
       }),
+      // An intercept over a clientUrls target whose when() reads only `from`:
+      // it opens over the group's chat page, and every other page keeps the
+      // instant frame for the target (client-urls.test.ts, body in
+      // tests/shared-e2e).
+      layout(ClientUrlsFromOnlyShell, () => [
+        include("/client-urls-from-only", clientUrlsFromOnlyPatterns, {
+          name: "clientFromOnly",
+        }),
+        intercept("@sheet", ".clientFromOnly.review", ClientUrlsFromOnlySheet, {
+          when: ({ from }) => from.routeName === "clientFromOnly.chat",
+        }),
+      ]),
       // Data-only transition() projection: /items holds same-route param navs
       // (client-declared transition), /plain re-streams its skeleton.
       include("/client-urls-transition", clientUrlsTransitionPatterns, {

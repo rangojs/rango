@@ -69,9 +69,10 @@ interface ActiveClientUrlGroup {
  * and refreshed on every commit. When a local match's canonical route name is
  * in this set, the optimistic presentation DECLINES: the canonical response
  * will commit the intercept over the ORIGIN page, so destination loading would
- * flash and revert. Conservative for `when`-conditional intercepts (their
- * selectors need live navigation context): a non-intercepted navigation may
- * lose its optimistic loading, never the reverse.
+ * flash and revert. The server leaves out an intercept whose `when` rejects
+ * this location judged from `from` alone; any other `when` stays listed
+ * (collectInterceptTargetNames): a non-intercepted navigation may lose its
+ * optimistic loading, never the reverse.
  */
 let activeInterceptTargets: ReadonlySet<string> = new Set();
 

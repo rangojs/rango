@@ -332,6 +332,18 @@ for AND logic (all must return true). Omit `when` entirely and the intercept
 always activates. A selector that throws does not intercept: the full page
 renders and the error is logged with the route name.
 
+When the target is a `clientUrls()` route, a click to it draws the
+destination at once unless an intercept may take it from the page on screen.
+Write the `when` from `from` alone (`({ from }) => from.routeName ===
+"chat"`) and the pages it rejects keep that instant frame: each page render
+also calls the selector with only `from` set, the page as the origin of its
+next navigation, and a `false` there drops the target from that page's list.
+A selector that reads `to`, `request`, `env` or `segments` is not decided
+there and keeps the target listed on every page under its layout, so its
+links wait for the server. That extra call ignores what the selector
+returns otherwise, never logs, and does not replace the navigation's own
+`when` evaluation.
+
 A server action from an open intercept re-renders that intercept, the one
 whose slot the page holds, and opens no other intercept that targets the
 route. Its `when` is not evaluated again, so the intercept stays open after
