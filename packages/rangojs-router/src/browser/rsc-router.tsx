@@ -646,7 +646,10 @@ export async function initBrowserApp(
           }
 
           await streamComplete;
-          handle.complete(new URL(window.location.href));
+          handle.complete(
+            new URL(window.location.href),
+            store.getInterceptSourceUrl(),
+          );
           console.log("[Rango] HMR: RSC stream complete");
         } catch (err) {
           if (abort.signal.aborted) return;

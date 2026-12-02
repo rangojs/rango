@@ -73,10 +73,16 @@ function deferred<T = void>(): {
  * The page at LEAVING is on screen; the browser has already moved to ENTRY
  * (window.location, history.state), as it has when popstate fires.
  */
-function setup(options: { cached?: ResolvedSegment[] } = {}) {
+function setup(
+  options: { cached?: ResolvedSegment[]; state?: Record<string, unknown> } = {},
+) {
   vi.stubGlobal("window", {
     location: { href: ENTRY, origin: "http://localhost" },
-    history: { state: ENTRY_STATE, replaceState: vi.fn(), pushState: vi.fn() },
+    history: {
+      state: options.state ?? ENTRY_STATE,
+      replaceState: vi.fn(),
+      pushState: vi.fn(),
+    },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
@@ -102,12 +108,14 @@ function setup(options: { cached?: ResolvedSegment[] } = {}) {
     update: NavigationUpdate;
     location: string;
     params: Record<string, string>;
+    interceptSource: string | null;
   }[] = [];
   const onUpdate = vi.fn((update: NavigationUpdate) => {
     updates.push({
       update,
       location: eventController.getLocation().href,
       params: eventController.getParams(),
+      interceptSource: eventController.getInterceptSource(),
     });
   });
   const render = deferred<string>();
@@ -245,6 +253,57 @@ describe("navigation-bridge: the location on back/forward (#1031)", () => {
         state: "idle",
         location: ENTRY,
         pendingUrl: null,
+      });
+    },
+  );
+
+  // The error tree replaces the whole page (emitErrorToBoundary), the page
+  // under an intercept included: useInterceptSource reads null with it.
+  it("a refetched traversal onto an intercept entry that fails reports no page under an intercept with its error boundary", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // From the intercept's source page, so the entry is fetched, not loaded
+    // as a document.
+    const { eventController, bridge, updates } = setup({
+      state: { ...ENTRY_STATE, intercept: true, sourceUrl: LEAVING },
+    });
+    const response = deferred();
+    fetchPartialUpdateMock.mockImplementation(() => response.promise);
+
+    const traversal = bridge.handlePopstate();
+    await vi.waitFor(() => expect(fetchPartialUpdateMock).toHaveBeenCalled());
+    response.reject(new TypeError("Failed to fetch"));
+    await traversal;
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatchObject({
+      location: ENTRY,
+      interceptSource: null,
+      update: { metadata: { isError: true } },
+    });
+    expect(eventController.getInterceptSource()).toBeNull();
+  });
+
+  it.each([
+    { label: "a link", run: (b: any) => b.navigate("http://localhost/away") },
+    { label: "a refresh", run: (b: any) => b.refresh() },
+  ])(
+    "$label from an open intercept that fails reports no page under an intercept with its error boundary",
+    async ({ run }) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { eventController, bridge, updates } = setup();
+      // The intercept at ENTRY is open over LEAVING.
+      eventController.setLocation(new URL(ENTRY), LEAVING);
+      fetchPartialUpdateMock.mockImplementation(() =>
+        Promise.reject(new TypeError("Failed to fetch")),
+      );
+
+      await run(bridge);
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        location: ENTRY,
+        interceptSource: null,
+        update: { metadata: { isError: true } },
       });
     },
   );

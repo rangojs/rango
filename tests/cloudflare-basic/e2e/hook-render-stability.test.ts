@@ -23,6 +23,7 @@ const PROBES = [
   "segments",
   "navigation",
   "locationState",
+  "interceptSource",
 ] as const;
 
 interface RenderSnapshot {
@@ -131,6 +132,8 @@ function defineStabilitySuite(opts: SuiteOpts) {
         // Hears the push's location-state commit and bails out: the entry
         // carries no state, like the one before it.
         "locationState",
+        // No intercept on either page: the source stays null.
+        "interceptSource",
       ]) {
         expect(delta(probe), `commit delta[${probe}]`).toBe(0);
       }
@@ -163,6 +166,7 @@ function defineStabilitySuite(opts: SuiteOpts) {
         "search",
         "segments",
         "locationState",
+        "interceptSource",
       ]) {
         expect(delta(probe), `remount delta[${probe}]`).toBe(
           opts.remountCommits,

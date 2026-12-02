@@ -10,6 +10,7 @@ import {
   useSegments,
   useHref,
   useLocationState,
+  useInterceptSource,
 } from "@rangojs/router/client";
 import { useRenderTracker } from "../render-tracker.js";
 
@@ -96,6 +97,17 @@ export const LocationStateProbe = React.memo(function LocationStateProbe() {
   );
 });
 
+// useInterceptSource returns a string that changes only when an intercept
+// opens or closes over a page. No navigation of this page is intercepted, so
+// after mount it must not re-render at all.
+export const InterceptSourceProbe = React.memo(function InterceptSourceProbe() {
+  useRenderTracker("interceptSource");
+  const source = useInterceptSource();
+  return (
+    <span data-testid="probe-intercept-source">source:{source ?? "none"}</span>
+  );
+});
+
 function Probes() {
   return (
     <div data-testid="probes">
@@ -107,6 +119,7 @@ function Probes() {
       <SegmentsProbe />
       <NavigationProbe />
       <LocationStateProbe />
+      <InterceptSourceProbe />
     </div>
   );
 }

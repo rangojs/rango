@@ -245,6 +245,7 @@ describe.each([
       await act(async () => {
         emitNetworkError(
           (update) => router.store.emitUpdate(update),
+          router.eventController,
           new NetworkError("offline", { url: "/products?tag=c" }),
           "/products",
         );

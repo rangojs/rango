@@ -263,6 +263,114 @@ describe("createNavigationTransaction", () => {
     });
   });
 
+  // useInterceptSource: every kind of commit hands the controller the source
+  // its entry records, with the location, so the hook and the entry agree on
+  // a later back/forward.
+  describe("intercept source", () => {
+    const commitKind = (
+      options: Partial<
+        Parameters<ReturnType<typeof createNavigationTransaction>["commit"]>[0]
+      >,
+    ) => {
+      const { store, eventController } = createTestContext(
+        "http://localhost/item/1",
+      );
+      eventController.setLocation(
+        new URL("http://localhost/item/1"),
+        "http://localhost/list",
+      );
+      const t = createNavigationTransaction(
+        store,
+        eventController,
+        "http://localhost/item/1",
+      );
+      t.commit({
+        url: "http://localhost/item/1",
+        segmentIds: [],
+        segments: [],
+        ...options,
+      });
+      t[Symbol.dispose]();
+      return eventController.getInterceptSource();
+    };
+    it("an intercept commit reports the source it writes to the entry; any other commit reports none", () => {
+      expect(
+        commitKind({
+          intercept: true,
+          interceptSourceUrl: "http://localhost/list?page=2",
+        }),
+      ).toBe("/list?page=2");
+      expect(historyState.sourceUrl).toBe("http://localhost/list?page=2");
+      expect(commitKind({})).toBeNull();
+      // A refresh renders the URL's full page.
+      expect(
+        commitKind({ replace: true, sameEntry: true, intercept: false }),
+      ).toBeNull();
+    });
+
+    it("an action refetch and a background revalidation of the intercept on screen keep reporting its source", () => {
+      const marks = {
+        intercept: true,
+        interceptSourceUrl: "http://localhost/list",
+      };
+      expect(commitKind({ ...marks, storeOnly: true })).toBe("/list");
+      expect(commitKind({ ...marks, cacheOnly: true })).toBe("/list");
+    });
+
+    it("a back/forward reports the source of the entry it restored", () => {
+      historyState = { intercept: true, sourceUrl: "http://localhost/list" };
+      expect(
+        commitKind({
+          traversal: true,
+          intercept: true,
+          interceptSourceUrl: "http://localhost/list",
+        }),
+      ).toBe("/list");
+      historyState = null;
+      expect(commitKind({ traversal: true })).toBeNull();
+    });
+
+    // partial-update.ts commits `intercept: false` when the server answers an
+    // intercept's entry with the full page. The entry must lose its marks, or
+    // the next back/forward onto it keys it as an intercept and misses the
+    // page cached here.
+    it("a back/forward onto an intercept entry drawn as the full page drops the entry's marks, so the next back/forward onto it finds the page cached", async () => {
+      const { generateHistoryKey } =
+        await import("../browser/navigation-store");
+      const url = "http://localhost/item/1";
+      historyState = {
+        intercept: true,
+        sourceUrl: "http://localhost/feed",
+        key: "entry-key",
+        idx: 3,
+        state: "kept",
+      };
+      const { store, eventController } = createTestContext(url);
+      const t = createNavigationTransaction(store, eventController, url);
+      t.commit({
+        url,
+        segmentIds: ["L0"],
+        segments: [{ id: "L0" } as any],
+        traversal: true,
+        intercept: false,
+      });
+      t[Symbol.dispose]();
+
+      expect(historyState).toEqual({ key: "entry-key", idx: 3, state: "kept" });
+      expect(eventController.getInterceptSource()).toBeNull();
+      // The key a later popstate onto this entry computes from it
+      // (navigation-bridge.ts handlePopstate).
+      const nextPopstateKey = generateHistoryKey(url, {
+        intercept: historyState.intercept === true,
+        interceptSource: historyState.sourceUrl,
+      });
+      expect(store.getHistoryKey()).toBe(nextPopstateKey);
+      expect(store.getCachedSegments(nextPopstateKey)?.segments).toHaveLength(
+        1,
+      );
+    });
+  });
+
   // #1029: commit() hands the controller the entry state it pushed, restored
   // or merged, and notifies no reader. NavigationProvider takes the recorded
   // state in the update that renders the entry's payload; only a commit the

@@ -180,7 +180,7 @@ describe("NavigationProvider: a history-cache page's handle pushes", () => {
     const stock = deferred<string>();
 
     await act(async () => {
-      controller.setLocation(new URL("/2", ORIGIN));
+      controller.setLocation(new URL("/2", ORIGIN), null);
       auditTreeCause("navigation");
       commitInTransition(
         store.loaders,

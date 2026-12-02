@@ -253,7 +253,7 @@ describe("createEventController", () => {
       const rawListener = vi.fn();
       const stopRaw = controller.subscribe(rawListener);
 
-      controller.setLocation(loc("/next"));
+      controller.setLocation(loc("/next"), null);
       expect(() => vi.runOnlyPendingTimers()).toThrow("location failed");
       expect(rawListener).toHaveBeenCalledOnce();
 
@@ -269,7 +269,7 @@ describe("createEventController", () => {
       const stopFirst = controller.subscribe(first);
       stopSecond = controller.subscribe(second);
 
-      controller.setLocation(loc("/next"));
+      controller.setLocation(loc("/next"), null);
       vi.runOnlyPendingTimers();
 
       expect(first).toHaveBeenCalledOnce();
@@ -294,7 +294,7 @@ describe("createEventController", () => {
     it("complete updates location and returns to idle", () => {
       const ctrl = createController();
       const handle = ctrl.startNavigation("/about");
-      handle.complete(loc("/about"));
+      handle.complete(loc("/about"), null);
 
       const state = ctrl.getState();
       expect(state.state).toBe("idle");
@@ -339,7 +339,7 @@ describe("createEventController", () => {
       expect(ctrl.getState().isStreaming).toBe(true);
 
       token.end();
-      handle.complete(loc("/about"));
+      handle.complete(loc("/about"), null);
       expect(ctrl.getState().isStreaming).toBe(false);
     });
 
@@ -349,7 +349,7 @@ describe("createEventController", () => {
       const token = handle.startStreaming();
       token.end();
       token.end(); // second call should be a no-op
-      handle.complete(loc("/about"));
+      handle.complete(loc("/about"), null);
       expect(ctrl.getState().state).toBe("idle");
     });
 
@@ -374,7 +374,7 @@ describe("createEventController", () => {
     it("Symbol.dispose is a no-op if already completed", () => {
       const ctrl = createController();
       const handle = ctrl.startNavigation("/about");
-      handle.complete(loc("/about"));
+      handle.complete(loc("/about"), null);
       handle[Symbol.dispose](); // should not reset state
       expect(ctrl.getState().location.pathname).toBe("/about");
     });
@@ -384,7 +384,7 @@ describe("createEventController", () => {
       const first = ctrl.startNavigation("/page1");
       ctrl.startNavigation("/page2");
 
-      first.complete(loc("/page1")); // should not update location
+      first.complete(loc("/page1"), null); // should not update location
       expect(ctrl.getState().location.pathname).toBe("/");
     });
 
@@ -400,7 +400,7 @@ describe("createEventController", () => {
         const ctrl = createController();
         const handle = ctrl.startNavigation("/about");
         const settled = settledOf(ctrl);
-        handle.complete(loc("/about"));
+        handle.complete(loc("/about"), null);
         await Promise.resolve();
         // A prefetch: false fill still runs between the two.
         expect(settled()).toBeUndefined();
@@ -442,7 +442,7 @@ describe("createEventController", () => {
         const handle = ctrl.startNavigation("/about");
         const settled = settledOf(ctrl);
         const stream = handle.startStreaming();
-        handle.complete(loc("/about"));
+        handle.complete(loc("/about"), null);
         handle[Symbol.dispose]();
         await Promise.resolve();
         expect(settled()).toBeUndefined();
@@ -457,7 +457,7 @@ describe("createEventController", () => {
         const handle = ctrl.startNavigation("/about");
         const settled = settledOf(ctrl);
         handle.startStreaming();
-        handle.complete(loc("/about"));
+        handle.complete(loc("/about"), null);
         ctrl.startNavigation("/next");
         await Promise.resolve();
         expect(handle.signal.aborted).toBe(true);
@@ -476,7 +476,7 @@ describe("createEventController", () => {
         expect(ctrl.getUnsettledNavigation()).toBe(entry);
 
         const stream = handle.startStreaming();
-        handle.complete(loc("/about"));
+        handle.complete(loc("/about"), null);
         expect(ctrl.getCurrentNavigation()).toBeNull();
         expect(ctrl.getUnsettledNavigation()).toBe(entry);
         handle[Symbol.dispose]();
@@ -507,8 +507,70 @@ describe("createEventController", () => {
   describe("setLocation", () => {
     it("updates location without navigation", () => {
       const ctrl = createController();
-      ctrl.setLocation(loc("/popstate-target"));
+      ctrl.setLocation(loc("/popstate-target"), null);
       expect(ctrl.getState().location.pathname).toBe("/popstate-target");
+    });
+  });
+
+  // useInterceptSource reads it: the page under the intercept the committed
+  // location shows, moved with the location and nowhere else.
+  describe("getInterceptSource", () => {
+    it("is null before any commit: a document never shows an intercept", () => {
+      expect(createController("/photos/1").getInterceptSource()).toBeNull();
+    });
+
+    it("moves with the location a navigation completes, as the page's path, search and hash", () => {
+      const ctrl = createController("/feed");
+      const listener = vi.fn();
+      ctrl.subscribe(listener);
+
+      ctrl
+        .startNavigation("/photos/1")
+        .complete(loc("/photos/1"), "http://localhost/feed?tab=new#top");
+      expect(ctrl.getInterceptSource()).toBe("/feed?tab=new#top");
+      ctrl.flushRouteState();
+      expect(listener).toHaveBeenCalled();
+
+      // A root-relative source resolves against the committed location.
+      ctrl.startNavigation("/photos/2").complete(loc("/photos/2"), "/feed");
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+
+      ctrl.startNavigation("/about").complete(loc("/about"), null);
+      expect(ctrl.getInterceptSource()).toBeNull();
+    });
+
+    it("moves with setLocation (a back/forward restore, a shallow navigation)", () => {
+      const ctrl = createController("/feed");
+      ctrl.setLocation(loc("/photos/1"), "/feed");
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+      ctrl.setLocation(loc("/feed"), null);
+      expect(ctrl.getInterceptSource()).toBeNull();
+    });
+
+    it("stays when a navigation is started, left, aborted or fails before its commit", () => {
+      const ctrl = createController("/photos/1");
+      ctrl.setLocation(loc("/photos/1"), "/feed");
+
+      const left = ctrl.startNavigation("/about");
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+      ctrl.startNavigation("/contact");
+      left.complete(loc("/about"), null);
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+
+      ctrl.abortNavigation();
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+
+      const failed = ctrl.startNavigation("/broken");
+      failed[Symbol.dispose]();
+      expect(ctrl.getInterceptSource()).toBe("/feed");
+    });
+
+    it("an action's commit leaves it as it is", () => {
+      const ctrl = createController("/photos/1");
+      ctrl.setLocation(loc("/photos/1"), "/feed");
+      const action = ctrl.startAction("save", []);
+      action.complete(undefined);
+      expect(ctrl.getInterceptSource()).toBe("/feed");
     });
   });
 
@@ -1586,7 +1648,7 @@ describe("createEventController", () => {
       expect(ctrl.getState().pendingUrl).toBeNull();
 
       token.end();
-      handle.complete(loc("/about"));
+      handle.complete(loc("/about"), null);
       expect(ctrl.getState().pendingUrl).toBeNull();
     });
 
@@ -1616,7 +1678,7 @@ describe("createEventController", () => {
       expect(ctrl.getState().isStreaming).toBe(true);
 
       const token1 = navHandle.startStreaming();
-      navHandle.complete(loc("/x"));
+      navHandle.complete(loc("/x"), null);
       // Still streaming because token hasn't ended
       expect(ctrl.getState().isStreaming).toBe(true);
 

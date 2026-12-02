@@ -56,6 +56,7 @@ import { createNavigationBridge } from "../browser/navigation-bridge";
 import { createServerActionBridge } from "../browser/server-action-bridge";
 import { createEventController } from "../browser/event-controller";
 import { LoaderStore } from "../loader-store";
+import { makeEventController } from "./kit/event-controller.js";
 
 type Commit = readonly string[] | "urgent";
 
@@ -131,6 +132,7 @@ describe("partial-update commits carry their kind", () => {
   }): Promise<Commit[]> {
     const { commits, onUpdate } = recorder();
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       store: store(options.onScreen) as any,
       client: {
         fetchPartial: vi.fn(async () => ({

@@ -1,6 +1,6 @@
 ---
 name: intercept
-description: Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, or asking "how do I show this page in a modal".
+description: Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, asking "how do I show this page in a modal", or reading the address of the page under an open modal (useInterceptSource).
 argument-hint: [@slot-name] [route-to-intercept]
 ---
 
@@ -73,13 +73,16 @@ export const urlpatterns = urls(({ path, layout, intercept, loader, loading }) =
 | Back from the open intercept                          | The intercept closes; the source page stays          |
 | Back/Forward onto the intercept's entry               | The intercept over its source page                   |
 | The same, uncached, from a page other than the source | Full `<ProductPage />` page, as a document load      |
+| The same, fetched, when no intercept takes it now     | Full `<ProductPage />` page, in the same document    |
 
 Only a client navigation from the source page shows an intercept. Back/Forward
 restores an intercept's entry from the history cache (`initBrowserApp`'s
 `storeOptions.cacheSize`, 20 by default), or fetches it when its source page is
 on screen. From any other page (after a reload, or once the entry was evicted)
 it costs a full page load, from the top, which drops `clearOnReload` location
-state like any document load, and the entry is a full page from then on. In
+state like any document load, and the entry is a full page from then on. A
+fetched entry the server now answers with the full page (the intercept's
+`when` no longer selects it) is a full page from then on too. In
 dev, an edit that changes the app version clears the history cache, so the
 next Back/Forward onto an intercept entry takes that path.
 
@@ -94,6 +97,51 @@ there. The page under it is the browser's copy, as on a link click: it
 keeps its last render, so it shows its pre-action data until the intercept
 closes. An action submitted from inside an open intercept leaves that page the
 same way.
+
+## Reading the Page Under the Intercept
+
+While an intercept is open, the address bar, `usePathname()` and
+`useNavigation().location` show the intercept's URL, and the page under it
+stays on screen. `useInterceptSource()` gives that page's own address: its
+path, search and hash, or `null` when the page on screen shows no intercept.
+A page that reads its own loaders or reacts to the address tells "a modal is
+open over me" from "I was left" by it:
+
+```tsx
+"use client";
+import { useInterceptSource, usePathname } from "@rangojs/router/client";
+
+export function ShopChrome() {
+  const pathname = usePathname(); // "/shop/product/abc" while the modal is open
+  const source = useInterceptSource(); // "/shop?sort=new" while it is open, else null
+  const page = source ?? pathname; // the page this chrome belongs to
+  return <ShopTabs active={page} dimmed={source !== null} />;
+}
+```
+
+| On screen                                                 | `usePathname()`       | `useInterceptSource()` |
+| --------------------------------------------------------- | --------------------- | ---------------------- |
+| `/shop`, no intercept                                     | `"/shop"`             | `null`                 |
+| Link to `/shop/product/abc`: the intercept over `/shop`   | `"/shop/product/abc"` | `"/shop"`              |
+| Link inside it to `/shop/product/xyz`: the next intercept | `"/shop/product/xyz"` | `"/shop"` (same page)  |
+| Back/Forward onto an intercept's entry                    | the entry's URL       | the entry's page       |
+| The same, answered with the full page (see above)         | the entry's URL       | `null` (full page)     |
+| Back out of the intercept                                 | `"/shop"`             | `null`                 |
+| A reload, `router.refresh()` or a direct visit at its URL | `"/shop/product/abc"` | `null` (full page)     |
+| A failed navigation or fill, or an action network error   | the URL history is on | `null`                 |
+
+The last row's error boundary replaces the whole page, the page under the
+intercept included. "Fill" is a `prefetch: false` loader's follow-up request.
+
+It changes with `usePathname()`, in the commit that brings the page it
+describes: a held navigation keeps the value of the page on screen, and the
+commit that moves the address to the intercept's URL carries the source with
+it, before the intercept's own segment has streamed or drawn. It is a string,
+so a reader renders only when the address under the intercept changes: other
+navigations, loader data and handle values do not render it. Inside an
+optimistically rendered `clientUrls()` destination it reads `null`: no
+intercept takes that destination. Tested with `renderRoute`'s
+`router.navigate(url, { intercept: true })` (`/testing`).
 
 ## Intercept with Layout
 

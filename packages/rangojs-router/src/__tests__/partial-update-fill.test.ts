@@ -41,6 +41,8 @@ import {
 } from "../browser/partial-update";
 import { LoaderStore } from "../loader-store";
 import { Defer } from "../browser/defer";
+import type { EventController } from "../browser/event-controller";
+import { makeEventController } from "./kit/event-controller.js";
 
 const URL_PAGE = "http://localhost/product";
 
@@ -242,6 +244,8 @@ function setup(
     mode?: UpdateMode;
     /** The adopted prefetch is one an action marked stale. */
     staleAdoption?: boolean;
+    /** The router store's committed page (location and intercept source). */
+    eventController?: EventController;
   },
 ) {
   const store = createStore(
@@ -259,6 +263,7 @@ function setup(
       (async (segments: ResolvedSegment[]) => `tree-${segments.length}`),
   );
   const updater = createPartialUpdater({
+    eventController: options?.eventController ?? makeEventController(),
     getVersion: () => "v1",
     store: store as any,
     client: client as any,
@@ -654,6 +659,33 @@ describe("an intercept adoption", () => {
     await navigation;
 
     expect(onUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  // The error tree replaces the whole page, the source page under the modal
+  // included: useInterceptSource reads null with it, as for a failed
+  // navigation (emitErrorToBoundary).
+  it("a fill that fails reports no page under an intercept with its error tree", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const adoption = interceptAdoption();
+    const eventController = makeEventController({ url: URL_PAGE });
+    const { adopt, fill, onUpdate } = setup(adoption, { eventController });
+    const { navigation } = await adopt();
+    // What the click's commit (navigation-transaction.ts) set: the modal at
+    // the target, over the source page.
+    eventController.setLocation(new URL(URL_PAGE), "http://localhost/");
+    let sourceAtHandover: string | null | undefined;
+    onUpdate.mockImplementation(() => {
+      sourceAtHandover = eventController.getInterceptSource();
+    });
+
+    fill.reject(new TypeError("Failed to fetch"));
+    await navigation;
+
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate.mock.calls[1][0].metadata.isError).toBe(true);
+    expect(sourceAtHandover).toBeNull();
+    expect(eventController.getInterceptSource()).toBeNull();
+    expect(eventController.getLocation().href).toBe(URL_PAGE);
   });
 });
 
@@ -1758,6 +1790,7 @@ describe("a page that holds placeholders", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const second = createTx(store, "/next");
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       store: store as any,
       client: client as any,
       onUpdate: vi.fn(),

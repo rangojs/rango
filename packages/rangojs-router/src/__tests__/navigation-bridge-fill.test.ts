@@ -206,7 +206,7 @@ describe("navigation-bridge: a fill in flight", () => {
   ): AbortSignal {
     const handle = eventController.startNavigation(PRODUCT);
     handle.startStreaming();
-    handle.complete(new URL(PRODUCT));
+    handle.complete(new URL(PRODUCT), null);
     return handle.signal;
   }
 

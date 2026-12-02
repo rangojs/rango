@@ -463,6 +463,7 @@ export class ErrorBoundary extends Component<
 export { useNavigation } from "./browser/react/use-navigation.js";
 export { useRouter } from "./browser/react/use-router.js";
 export { usePathname } from "./browser/react/use-pathname.js";
+export { useInterceptSource } from "./browser/react/use-intercept-source.js";
 export { useSearchParams } from "./browser/react/use-search-params.js";
 export type {
   SearchParamsInit,

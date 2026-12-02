@@ -185,6 +185,7 @@ export function createServerActionBridge(
     store,
     client,
     onUpdate,
+    eventController,
     renderSegments,
     getVersion: getAppVersion,
   });
@@ -676,7 +677,12 @@ export function createServerActionBridge(
         });
         if (networkError) {
           handle.fail(networkError);
-          emitNetworkError(onUpdate, networkError, segmentState.currentUrl);
+          emitNetworkError(
+            onUpdate,
+            eventController,
+            networkError,
+            segmentState.currentUrl,
+          );
           throw networkError;
         }
         throw error;

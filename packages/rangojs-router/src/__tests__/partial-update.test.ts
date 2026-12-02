@@ -29,6 +29,7 @@ vi.mock("../browser/segment-structure-assert.js", () => ({
 
 import { createPartialUpdater } from "../browser/partial-update";
 import { makeNavigationStore } from "./kit/navigation-store.js";
+import { makeEventController } from "./kit/event-controller.js";
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -117,6 +118,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -186,6 +188,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -218,6 +221,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -274,6 +278,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -320,6 +325,7 @@ describe("partial-update", () => {
         commitLanes.push(transitionState.inTransition);
       });
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -451,6 +457,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -490,6 +497,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -534,6 +542,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -596,6 +605,7 @@ describe("partial-update", () => {
         });
         const { client } = createMockClient(noChanges);
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -746,6 +756,7 @@ describe("partial-update", () => {
           },
         });
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -797,6 +808,7 @@ describe("partial-update", () => {
 
       const tx = createMockTx();
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -832,6 +844,7 @@ describe("partial-update", () => {
         .mockImplementation(() => {});
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -869,6 +882,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -913,6 +927,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -967,6 +982,7 @@ describe("partial-update", () => {
         .mockImplementation(() => {});
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1004,6 +1020,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1063,6 +1080,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1087,6 +1105,91 @@ describe("partial-update", () => {
       // Layout must come from targetCacheSegments ("target-layout"),
       // not the source page's store cache ("source-layout").
       expect(layout?.component).toBe("target-layout");
+    });
+  });
+
+  // The commit's intercept marks decide the entry's history key and what
+  // useInterceptSource reports (navigation-transaction.ts). A back/forward
+  // binds its entry's marks; the answer decides what is drawn.
+  describe("a back/forward onto an intercept entry it fetches", () => {
+    const commitOverrides = async (opts: {
+      traversal: boolean;
+      slots?: Record<string, { active: boolean }>;
+    }) => {
+      vi.stubGlobal("window", {
+        location: {
+          origin: "http://localhost",
+          href: "http://localhost/item/1",
+        },
+      });
+      const store = makeNavigationStore({
+        initialSegments: [seg("L0", { type: "layout" }), seg("L0R0")],
+        url: "http://localhost/feed",
+      });
+      const { client } = createMockClient({
+        metadata: {
+          isPartial: true,
+          segments: [seg("L0R1")],
+          matched: ["L0", "L0R1"],
+          diff: ["L0R1"],
+          ...(opts.slots && { slots: opts.slots }),
+        },
+      });
+      const tx = { ...createMockTx(), traversal: opts.traversal };
+      const updater = createPartialUpdater({
+        eventController: makeEventController(),
+        getVersion: () => undefined,
+        store,
+        client: client as any,
+        onUpdate: vi.fn(),
+        renderSegments: vi.fn(async () => "tree"),
+      });
+      await updater(
+        "http://localhost/item/1",
+        undefined,
+        false,
+        undefined,
+        tx,
+        {
+          type: "navigate",
+          interceptSourceUrl: "http://localhost/feed",
+        },
+      );
+      const overrides = (tx.commit.mock.calls as any[][])[0]![2];
+      return {
+        intercept: overrides.intercept,
+        interceptSourceUrl: overrides.interceptSourceUrl,
+        storeSource: store.getInterceptSourceUrl(),
+      };
+    };
+
+    it("commits the intercept over its source when the answer shows it", async () => {
+      expect(
+        await commitOverrides({
+          traversal: true,
+          slots: { "@modal": { active: true } },
+        }),
+      ).toEqual({
+        intercept: true,
+        interceptSourceUrl: "http://localhost/feed",
+        storeSource: "http://localhost/feed",
+      });
+    });
+
+    it("commits the full page, not an intercept, when the answer shows none", async () => {
+      expect(await commitOverrides({ traversal: true })).toEqual({
+        intercept: false,
+        interceptSourceUrl: undefined,
+        storeSource: null,
+      });
+    });
+
+    it("a forward navigation's commit keeps its own marks: nothing is overridden", async () => {
+      expect(await commitOverrides({ traversal: false })).toEqual({
+        intercept: undefined,
+        interceptSourceUrl: undefined,
+        storeSource: null,
+      });
     });
   });
 
@@ -1115,6 +1218,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1156,6 +1260,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1233,6 +1338,7 @@ describe("partial-update", () => {
       const onUpdate = vi.fn();
       const tx = createMockTx();
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1371,6 +1477,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1408,6 +1515,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1441,6 +1549,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1485,6 +1594,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1529,6 +1639,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1559,6 +1670,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1623,6 +1735,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1653,6 +1766,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1686,6 +1800,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1719,6 +1834,7 @@ describe("partial-update", () => {
       });
       const lanes: boolean[] = [];
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1760,6 +1876,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1814,6 +1931,7 @@ describe("partial-update", () => {
       const renderSegments = vi.fn(async () => "tree");
       const tx = createMockTx();
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1858,6 +1976,7 @@ describe("partial-update", () => {
         const onUpdate = vi.fn();
         const tx = createMockTx();
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -1895,6 +2014,7 @@ describe("partial-update", () => {
       const renderSegments = vi.fn(async () => "tree");
       const tx = createMockTx();
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -1944,6 +2064,7 @@ describe("partial-update", () => {
         const onUpdate = vi.fn();
         const tx = createMockTx();
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2013,6 +2134,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2078,6 +2200,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2144,6 +2267,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2207,6 +2331,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2270,6 +2395,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2314,6 +2440,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2353,6 +2480,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2383,6 +2511,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2419,6 +2548,7 @@ describe("partial-update", () => {
       tx.startStreaming.mockReturnValue({ end: endFn });
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2466,6 +2596,7 @@ describe("partial-update", () => {
       const tx = createMockTx();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2535,6 +2666,7 @@ describe("partial-update", () => {
       const spy = spySignal();
 
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2585,6 +2717,7 @@ describe("partial-update", () => {
         const tx = createMockTx();
 
         const updater = createPartialUpdater({
+          eventController: makeEventController(),
           getVersion: () => undefined,
           store,
           client: client as any,
@@ -2647,6 +2780,7 @@ describe("partial-update", () => {
 
       const onUpdate = vi.fn();
       const updater = createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -2732,6 +2866,7 @@ describe("partial-update transition({ when })", () => {
     const renderSegments = vi.fn(async (..._args: any[]) => "tree");
     const tx = { ...createMockTx(), ...opts.tx };
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -2954,6 +3089,7 @@ describe("partial-update: a navigation left after its response arrived", () => {
     const controller = new AbortController();
     const consoleError = vi.spyOn(console, "error");
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3080,6 +3216,7 @@ describe("partial-update: a navigation left after its response arrived", () => {
     const controller = new AbortController();
     const onUpdate = vi.fn();
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: {
@@ -3172,6 +3309,7 @@ describe("an action refetch whose loader throws on its rerun", () => {
     );
     const tx = createMockTx();
     const result = await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3217,6 +3355,7 @@ describe("an action refetch whose loader throws on its rerun", () => {
       },
     });
     const result = await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store: makeNavigationStore(),
       client: client as any,
@@ -3254,6 +3393,7 @@ describe("an action refetch whose loader throws on its rerun", () => {
       },
     });
     await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3290,6 +3430,7 @@ describe("an action refetch whose loader throws on its rerun", () => {
       },
     });
     await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store: makeNavigationStore({ initialSegments: [seg("R0")] }),
       client: client as any,
@@ -3332,6 +3473,7 @@ describe("an action refetch whose loader throws on its rerun", () => {
     const onUpdate = vi.fn();
     const tx = createMockTx();
     await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store: makeNavigationStore({ initialSegments: [seg("R0")] }),
       client: client as any,
@@ -3407,6 +3549,7 @@ describe("an action refetch that holds an error boundary", () => {
     );
     const tx = createMockTx();
     const result = await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3469,6 +3612,7 @@ describe("an action refetch that holds an error boundary", () => {
     });
     const tx = createMockTx();
     await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3516,6 +3660,7 @@ describe("an action refetch that holds an error boundary", () => {
       });
       const tx = createMockTx();
       await createPartialUpdater({
+        eventController: makeEventController(),
         getVersion: () => undefined,
         store,
         client: client as any,
@@ -3548,6 +3693,7 @@ describe("an action refetch that holds an error boundary", () => {
     const tx = createMockTx();
     const onUpdate = vi.fn();
     const refetch = createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3595,6 +3741,7 @@ describe("an action refetch that holds an error boundary", () => {
     });
     const tx = createMockTx();
     await createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,
@@ -3637,6 +3784,7 @@ describe("which navigations a stale prefetch may answer", () => {
       },
     });
     const updater = createPartialUpdater({
+      eventController: makeEventController(),
       getVersion: () => undefined,
       store,
       client: client as any,

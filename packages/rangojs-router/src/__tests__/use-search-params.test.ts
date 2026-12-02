@@ -136,7 +136,7 @@ describe("useSearchParams", () => {
     expect(setSearchParams).not.toHaveBeenCalled();
 
     // A change event with a new query enqueues the new params.
-    ec.setLocation(new URL("http://localhost/products?q=b&sort=asc"));
+    ec.setLocation(new URL("http://localhost/products?q=b&sort=asc"), null);
     ec.flushRouteState();
     expect(setSearchParams).toHaveBeenCalledTimes(1);
     const next = setSearchParams.mock.calls[0][0] as URLSearchParams;
@@ -192,7 +192,7 @@ describe("useSearchParams", () => {
       const [, setSearch] = useSearchParams();
 
       // Location changes AFTER render: the functional form must see it.
-      ec.setLocation(new URL("http://localhost/products?q=b"));
+      ec.setLocation(new URL("http://localhost/products?q=b"), null);
 
       await setSearch((prev) => {
         expect(prev.get("q")).toBe("b");

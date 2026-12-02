@@ -1,6 +1,6 @@
 ---
 name: hooks
-description: Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. "how do I read the route param in a component", "set the page title from a client component".
+description: Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. "how do I read the route param in a component", "set the page title from a client component".
 argument-hint: [hook-name]
 ---
 
@@ -48,6 +48,7 @@ the one for your case.
 | Access outlet content programmatically             | `useOutlet()`               | [`./outlets.md`](./outlets.md)                       |
 | Route params from the current URL                  | `useParams()`               | [`./urls.md`](./urls.md)                             |
 | Current URL pathname                               | `usePathname()`             | [`./urls.md`](./urls.md)                             |
+| Address of the page under an open intercept        | `useInterceptSource()`      | [`./urls.md`](./urls.md)                             |
 | Current URL search params                          | `useSearchParams()`         | [`./urls.md`](./urls.md)                             |
 | Mount-aware href inside an `include()` scope       | `useHref()`                 | [`./urls.md`](./urls.md)                             |
 | Current `include()` mount path                     | `useMount()`                | [`./urls.md`](./urls.md)                             |
@@ -75,8 +76,9 @@ the one for your case.
   not come back after a refresh, such as a "load more" list),
   `invalidateClientCache()`.
 - [`./outlets.md`](./outlets.md) — `Outlet`, `ParallelOutlet`, `useOutlet`.
-- [`./urls.md`](./urls.md) — `useParams`, `usePathname`, `useSearchParams`,
-  `useHref`, `useMount`, `useReverse`.
+- [`./urls.md`](./urls.md) — `useParams`, `usePathname`,
+  `useInterceptSource`, `useSearchParams`, `useHref`, `useMount`,
+  `useReverse`.
 
 ## Hook Summary
 
@@ -84,6 +86,7 @@ the one for your case.
 | ------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `useParams()`             | Route params                                                   | `Readonly<T>` (default `Record<string, string \| undefined>`) or selected value |
 | `usePathname()`           | Current pathname                                               | `string`                                                                        |
+| `useInterceptSource()`    | Address of the page under an open intercept                    | `string \| null`                                                                |
 | `useSearchParams()`       | URL search params (read + write)                               | `[ReadonlyURLSearchParams, SetSearchParams]` (RR-style tuple)                   |
 | `useHref()`               | Mount-aware href                                               | `(path) => string`                                                              |
 | `useMount()`              | Current include() mount path                                   | `string`                                                                        |

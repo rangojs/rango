@@ -7,6 +7,7 @@ import {
   InterceptHeldMixedModal,
   InterceptHeldPushModal,
   InterceptHeldRedirectButton,
+  InterceptHeldSourceProbe,
   InterceptPushModal,
 } from "./intercept-held.client.js";
 import {
@@ -42,11 +43,13 @@ import {
 // intercept targets (intercept-history-scenario).
 // /list/:id shows its loader's id and opens /handler/2; the /handler intercept
 // links to /list/<its id>, a source route with a param of the same name.
-// The layout shows the crumb handle; it pushes "layout" itself.
+// The layout shows the crumb handle; it pushes "layout" itself. It also
+// shows useInterceptSource() and logs its frames (InterceptHeldSourceProbe).
 function InterceptHeldLayout() {
   return (
     <div data-testid="ih-layout">
       <InterceptHeldCrumbsBar />
+      <InterceptHeldSourceProbe />
       <Outlet />
       <Outlet name="@modal" />
     </div>

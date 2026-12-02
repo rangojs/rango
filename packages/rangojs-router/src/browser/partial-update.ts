@@ -20,6 +20,7 @@ import { Defer } from "./defer.js";
 import {
   emitNavigationError,
   toNetworkError,
+  type ErrorTreePage,
 } from "./network-error-handler.js";
 import {
   hasActiveIntercept as hasActiveInterceptSlots,
@@ -116,6 +117,11 @@ export interface PartialUpdateConfig {
   store: NavigationStore;
   client: NavigationClient;
   onUpdate: UpdateSubscriber;
+  /**
+   * The router store's committed page: a fill that fails replaces it with
+   * an error tree, which clears its intercept source (emitErrorToBoundary).
+   */
+  eventController: ErrorTreePage;
   renderSegments: (
     segments: ResolvedSegment[],
     options?: RenderSegmentsOptions,
@@ -294,6 +300,7 @@ export function createPartialUpdater(
     store,
     client,
     onUpdate,
+    eventController,
     renderSegments,
     getVersion = () => undefined,
   } = config;
@@ -574,6 +581,7 @@ export function createPartialUpdater(
       // boundary takes over and no fallback is left waiting.
       emitNavigationError(
         onUpdate,
+        eventController,
         toNetworkError(error, { url, operation: "navigation" }) ?? error,
         url,
       );
@@ -1158,11 +1166,16 @@ export function createPartialUpdater(
       const serverLocationState = payload.metadata?.locationState;
       const overrides: CommitOverrides = {
         metadata: payload.metadata,
-        ...(isInterceptResponse && {
-          scroll: false,
-          intercept: true,
-          interceptSourceUrl: effectiveInterceptSource,
-        }),
+        ...(isInterceptResponse
+          ? {
+              scroll: false,
+              intercept: true,
+              interceptSourceUrl: effectiveInterceptSource,
+            }
+          : // A back/forward binds its entry's intercept marks (handlePopstate).
+            // An answer that renders no intercept draws the full page: it is
+            // not keyed, nor reported (useInterceptSource), as one.
+            tx.traversal && { intercept: false }),
         ...(serverLocationState && { serverState: serverLocationState }),
       };
       // A refetch that held an action's boundary commits only while the page
@@ -1355,6 +1368,11 @@ export function createPartialUpdater(
       const { scroll: fullScroll } = tx.commit(segmentIds, segments, {
         metadata: payload.metadata,
         ...(fullUpdateServerState && { serverState: fullUpdateServerState }),
+        // As in the partial branch: a back/forward drawn as a full page.
+        ...(tx.traversal &&
+          !hasActiveInterceptSlots(payload.metadata?.slots) && {
+            intercept: false,
+          }),
       });
 
       const fullHasTransition = shouldStartViewTransition(

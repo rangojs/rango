@@ -123,7 +123,13 @@ position `pagehide` saves under the entry is 0. The server renders the full
 page, the load drops `clearOnReload` slots as any document load does, and
 start-up's `clearLocationStateOnDocumentLoad` (`browser/history-state.ts`)
 drops the entry's `intercept`/`sourceUrl` marks, so the entry is a full page
-from then on. The decision precedes every store write, so a `beforeunload`
+from then on. An intercept entry fetched from its source page that the
+server answers with the full page (the intercept's `when` no longer selects
+it) commits as a full page: `partial-update.ts` commits it with
+`intercept: false`, and the traversal commit drops the entry's marks
+(`dropInterceptMarks`), so its marks, its history-cache key and
+`useInterceptSource` agree, and a later Back/Forward onto it restores that
+page from the cache. The decision precedes every store write, so a `beforeunload`
 that cancels the reload leaves the store describing the page on screen. In
 dev, an edit that changes the version clears the history cache, so a
 Back/Forward onto an intercept entry after it takes the same path.
@@ -2022,15 +2028,36 @@ destination commits. A reader of two hooks never sees half of each.
 
 Here is how each hook gets there:
 
-- `usePathname`, `useSearchParams`, `useParams` and `useNavigation` take the
-  destination in the lane of the tree. `NavigationProvider`'s update
-  subscriber calls `EventController.flushRouteState()` inside the payload
-  update, so the controller's notification runs in that update's lane rather
-  than on its debounce timer (#1164; see the route-state atomicity entry in
-  `feature-map.md`). The three URL hooks take the release too, on the
-  handle channel, and compare it as `useNavigation` does (below). The four
-  share one setter, `useRouteState` in `browser/react/use-route-state.ts`;
-  the URL hooks read through its `useUrlValue`.
+- `usePathname`, `useSearchParams`, `useParams`, `useInterceptSource` and
+  `useNavigation` take the destination in the lane of the tree.
+  `NavigationProvider`'s update subscriber calls
+  `EventController.flushRouteState()` inside the payload update, so the
+  controller's notification runs in that update's lane rather than on its
+  debounce timer (#1164; see the route-state atomicity entry in
+  `feature-map.md`). The four URL hooks take the release too, on the handle
+  channel, and compare it as `useNavigation` does (below). The five share one
+  setter, `useRouteState` in `browser/react/use-route-state.ts`; the URL
+  hooks read through its `useUrlValue`.
+
+  `useInterceptSource` reads the page under an open intercept, which the
+  controller keeps beside the location: `NavigationHandle.complete` and
+  `setLocation` take the location and the source together (a required
+  argument), and every commit site passes the source its history entry
+  records (`navigation-transaction.ts` commit: the entry's `intercept` /
+  `sourceUrl` marks; a back/forward: the restored entry's). So the source
+  moves only where the location does, with it, and a back/forward reads what
+  the first visit wrote. A document load starts at `null`, as start-up drops
+  the entry's marks. Every error tree sets it to `null` before the tree is
+  handed over, in the one place they all pass through
+  (`network-error-handler.ts` `emitErrorToBoundary`, which takes the
+  controller): a navigation, back/forward or refresh that fails, a redirect
+  loop, a `prefetch: false` fill that fails and an action's network error.
+  The error tree is the root, so it replaces the whole page, the page under
+  an intercept included; the location stays the entry history is on. An
+  error boundary the server renders inside the tree (a segment that threw,
+  an action's error boundary) is part of the page's commit and leaves the
+  source as that commit set it.
+
 - While React holds a page, `useNavigation` applies one rule per field. It
   listens for the same "anchor" and "release" signals as `useHandle`
   (below). Between them, every notification that carries no signal goes

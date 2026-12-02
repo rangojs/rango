@@ -77,9 +77,15 @@
  *     restore is; otherwise the tree keeps its location. A stale entry's
  *     revalidation on Back, a restore that fetches, a server action's
  *     location state, a redirect's and an intercept's are e2e territory.
+ *   - navigate(url, { intercept: true }) models a navigation the server
+ *     intercepts: the page on screen stays under the view and the entry
+ *     records it, as production's intercept commit does, so
+ *     useInterceptSource() reads it and a back/forward restores it. The
+ *     view's own tree and loaders, and an action from it, are e2e territory.
  * What it DOES cover: client hooks that read NavigationProvider /
  * OutletContext — useParams, useReverse, useHref, useMount, useNavigation,
- * useRouter, usePathname, useSearchParams, Outlet/useOutlet nesting and seeded
+ * useRouter, usePathname, useInterceptSource, useSearchParams,
+ * Outlet/useOutlet nesting and seeded
  * descendant pending state, useLoader/useFetchLoader (seeded data),
  * useLocationState (seeded, or written by a navigation), and useHandle
  * (seeded).
@@ -571,12 +577,27 @@ export interface TestRouterHandle {
    * // React holds /products/2
    * await router.navigate("/products/3", { transition: false });
    * // /products/3 is on screen
+   *
+   * `options.intercept: true` is a navigation the server intercepts (an
+   * `intercept()` whose `when` passed): the page on screen stays under the
+   * view, with its segments and loader data, while the location moves to
+   * `url`. The commit pushes a history entry (replaces it with `replace:
+   * true`) that records the page under the view, as production's intercept
+   * commit does, so `useInterceptSource()` reads that page's address and a
+   * back/forward onto the entry restores it. From a view already open the
+   * new view stays over the same page. The view's own tree, loaders and an
+   * `action()` from it are e2e territory: `loaders` is refused here.
+   *
+   * @example
+   * await router.navigate("/photos/1", { intercept: true });
+   * // usePathname(): "/photos/1", useInterceptSource(): "/feed"
    */
   navigate(
     url: string,
     options?: Pick<RenderRouteOptions, "loaders" | "handles"> &
       Pick<NavigateOptions, "state" | "replace" | "transition"> & {
         streamUntil?: Promise<unknown>;
+        intercept?: boolean;
       },
   ): Promise<void>;
   /**
@@ -1214,6 +1235,8 @@ export async function renderRoute(
     streamUntil?: Promise<unknown>;
     /** refresh(): a commit onto the entry on screen. */
     sameEntry?: boolean;
+    /** The server intercepts it (TestRouterHandle.navigate). */
+    intercept?: boolean;
   };
 
   // The page each history entry shows, by the entry's `idx` stamp (the
@@ -1231,6 +1254,8 @@ export async function renderRoute(
     state: unknown;
     /** The loader data the response that wrote the page carried. */
     seeds: Record<string, unknown>;
+    /** The page an intercept on this entry is open over, or null. */
+    interceptSource: string | null;
   }
   const entries = new Map<number, EntryPage>();
   const entryIndex = (): number => {
@@ -1244,6 +1269,7 @@ export async function renderRoute(
     params: initialMatch.params,
     state: window.history.state,
     seeds: { ...loaderData },
+    interceptSource: null,
   });
   // A write the router makes to the entry history is on (a flash read,
   // Def.write() or delete()) stays that entry's state, as production's
@@ -1255,6 +1281,15 @@ export async function renderRoute(
     if (written) written.state = window.history.state;
   });
   /**
+   * An entry's history-cache key, an intercept's by its URL and its source
+   * as production keys it (navigation-transaction.ts commit).
+   */
+  const pageKey = (pageUrl: URL, interceptSource: string | null): string =>
+    generateHistoryKey(pageUrl.href, {
+      intercept: interceptSource !== null,
+      interceptSource: interceptSource ?? undefined,
+    });
+  /**
    * The history-cache reads production's stale-prefetch guards make
    * (navigation-bridge.ts scheduleStalePrefetchRevalidation), over this
    * harness's history: the key on screen is its location's, and the one
@@ -1265,10 +1300,13 @@ export async function renderRoute(
     NavigationStore,
     "getCachedSegments" | "getHistoryKey" | "updateCacheHandleData"
   > = {
-    getHistoryKey: () => generateHistoryKey(eventController.getLocation().href),
+    getHistoryKey: () =>
+      pageKey(eventController.getLocation(), store.getInterceptSourceUrl()),
     getCachedSegments: (key) => {
       const page = entries.get(entryOnScreen);
-      if (!page || generateHistoryKey(page.url.href) !== key) return undefined;
+      if (!page || pageKey(page.url, page.interceptSource) !== key) {
+        return undefined;
+      }
       return {
         segments: page.segments,
         stale: false,
@@ -1301,8 +1339,9 @@ export async function renderRoute(
     pageUrl: URL,
     segments: ResolvedSegment[],
     samePage: boolean,
+    interceptSource: string | null,
   ): void => {
-    const key = generateHistoryKey(pageUrl.href);
+    const key = pageKey(pageUrl, interceptSource);
     store.setHistoryKey(key);
     store.cacheSegmentsForHistory(
       key,
@@ -1344,8 +1383,12 @@ export async function renderRoute(
   ): Promise<void> => {
     // A click on a prefetched page commits the prefetch's data (prefetch());
     // refresh() and a navigation that seeds its own loaders fetch.
+    // An intercept never adopts a prefetch (navigation-client.ts
+    // canUsePrefetch).
     const prefetchedPage =
-      navOptions?.kind === undefined && navOptions?.loaders === undefined
+      navOptions?.kind === undefined &&
+      navOptions?.loaders === undefined &&
+      !navOptions?.intercept
         ? prefetchedPages.get(prefetchKeyOf(target))
         : undefined;
     if (prefetchedPage) {
@@ -1424,26 +1467,41 @@ export async function renderRoute(
     // on the event controller, which the provider takes with the payload.
     // The URL stays put: renderRoute tracks location on the event
     // controller, not window.location. router.navigate() without `state` or
-    // `replace: true` leaves history alone.
-    const history = navOptions?.history;
+    // `replace: true` leaves history alone; an intercept always writes its
+    // entry.
+    //
+    // An intercept keeps the page on screen under the view, and its entry
+    // records that page: the source of a view already open, else the page
+    // on screen (partial-update.ts effectiveInterceptSource).
+    const shown = entries.get(entryOnScreen);
+    const interceptSource = navOptions?.intercept
+      ? (store.getInterceptSourceUrl() ?? store.getSegmentState().currentUrl)
+      : null;
+    const history =
+      navOptions?.history ?? (interceptSource === null ? undefined : {});
     const historyState = history
       ? buildHistoryState(
           history.state !== undefined
             ? resolveNavigationState(history.state)
             : undefined,
+          interceptSource === null
+            ? undefined
+            : { intercept: true, sourceUrl: interceptSource },
         )
       : undefined;
     const nextUrl = new URL(target, TEST_ORIGIN);
     const match = resolve(nextUrl.pathname);
-    const seeds = seedLoaders(
-      navOptions?.seeds ?? loaderData,
-      navOptions?.loaders,
-    );
-    const built = buildSegments(routes, match.params, seeds, mount);
-    // refresh() re-runs every loader, as production's router.refresh() does.
-    const segments = navOptions?.sameEntry
-      ? built
-      : keepHeldLoaders(built, seeds);
+    let seeds: Record<string, unknown>;
+    let segments: ResolvedSegment[];
+    if (interceptSource !== null) {
+      seeds = shown?.seeds ?? { ...loaderData };
+      segments = shown?.segments ?? initialSegments;
+    } else {
+      seeds = seedLoaders(navOptions?.seeds ?? loaderData, navOptions?.loaders);
+      const built = buildSegments(routes, match.params, seeds, mount);
+      // refresh() re-runs every loader, as production's router.refresh() does.
+      segments = navOptions?.sameEntry ? built : keepHeldLoaders(built, seeds);
+    }
     const metadata = makeMetadata(nextUrl.pathname, segments, match.params);
     // The destination's handle pushes arrive on the response's handle
     // stream, as production's do, behind the page's commit.
@@ -1485,7 +1543,8 @@ export async function renderRoute(
     // production's (browser/partial-update.ts) returns on its aborted signal.
     if (handle.signal.aborted) return;
     leaveEntry();
-    handle.complete(nextUrl);
+    store.setInterceptSourceUrl(interceptSource);
+    handle.complete(nextUrl, interceptSource);
     eventController.setParams(match.params);
     store.setCurrentUrl(nextUrl.href);
     store.setSegmentIds(segments.map((s) => s.id));
@@ -1516,8 +1575,14 @@ export async function renderRoute(
       params: match.params,
       state: window.history.state,
       seeds,
+      interceptSource,
     });
-    cacheCommit(nextUrl, segments, navOptions?.sameEntry === true);
+    cacheCommit(
+      nextUrl,
+      segments,
+      navOptions?.sameEntry === true,
+      interceptSource,
+    );
     const emit: UpdateSubscriber = (update) => store.emitUpdate(update);
     await act(async () => {
       // As production's emitters name their cause (suspense-audit.ts I6).
@@ -1619,7 +1684,7 @@ export async function renderRoute(
         store.setSegmentIds(segments.map((s) => s.id));
         const shown = entries.get(entryOnScreen);
         if (shown) Object.assign(shown, { segments, seeds });
-        cacheCommit(url, segments, true);
+        cacheCommit(url, segments, true, store.getInterceptSourceUrl());
         const emit: UpdateSubscriber = (update) => store.emitUpdate(update);
         await act(async () => {
           auditTreeCause(kind === "action" ? "action" : "stale-revalidation");
@@ -1668,7 +1733,7 @@ export async function renderRoute(
         forceAwait: true,
       });
       if (handle.signal.aborted) return;
-      handle.complete(nextUrl);
+      handle.complete(nextUrl, store.getInterceptSourceUrl());
       await page.commit();
     } finally {
       await act(() => {
@@ -1684,6 +1749,12 @@ export async function renderRoute(
       keepClientCache?: boolean;
     },
   ): Promise<void> => {
+    if (store.getInterceptSourceUrl() !== null) {
+      throw new Error(
+        "renderRoute: action() from an open intercept is not modeled " +
+          "(e2e territory): renderRoute keeps the page under the view only.",
+      );
+    }
     Object.assign(loaderData, seedLoaders({}, actionOptions?.loaders));
     const page = await renderPageAgain(
       new URL(eventController.getLocation().href),
@@ -1704,7 +1775,7 @@ export async function renderRoute(
     const generation = ++popGeneration;
     eventController.abortNavigation();
     const historyState = window.history.state;
-    const historyKey = generateHistoryKey(page.url.href);
+    const historyKey = pageKey(page.url, page.interceptSource);
     const cached = store.getCachedSegments(historyKey);
     const segments = cached?.segments ?? page.segments;
     // transition({ when }) decides the restore (kind "pop") against the
@@ -1734,6 +1805,7 @@ export async function renderRoute(
     leaveEntry();
     entryOnScreen = index;
     store.setHistoryKey(historyKey);
+    store.setInterceptSourceUrl(page.interceptSource);
     store.setCurrentUrl(page.url.href);
     store.setSegmentIds(segments.map((s) => s.id));
     const update: NavigationUpdate = {
@@ -1747,7 +1819,7 @@ export async function renderRoute(
     await act(async () => {
       // The restored entry's location and params, set where its tree is
       // handed over, so the hooks take them in that batch.
-      eventController.setLocation(page.url);
+      eventController.setLocation(page.url, page.interceptSource);
       eventController.setParams(page.params);
       eventController.commitLocationState(historyState);
       auditTreeCause("popstate");
@@ -1908,17 +1980,27 @@ export async function renderRoute(
   const shownSegments = (): ResolvedSegment[] =>
     entries.get(entryOnScreen)?.segments ?? initialSegments;
   const router: TestRouterHandle = {
-    navigate: (target, navOptions) =>
-      navigate(target, {
+    navigate: (target, navOptions) => {
+      if (navOptions?.intercept && navOptions.loaders) {
+        return Promise.reject(
+          new Error(
+            "renderRoute: navigate(url, { intercept: true }) keeps the page " +
+              "on screen under the view; the view's loaders are e2e territory.",
+          ),
+        );
+      }
+      return navigate(target, {
         loaders: navOptions?.loaders,
         handles: navOptions?.handles,
         transition: navOptions?.transition,
         streamUntil: navOptions?.streamUntil,
+        intercept: navOptions?.intercept,
         history:
           navOptions?.state !== undefined || navOptions?.replace
             ? navOptions
             : undefined,
-      }),
+      });
+    },
     refresh,
     prefetch,
     action,

@@ -114,6 +114,7 @@ function adoptAndFill(
   let answer!: () => void;
   const answered = new Promise<void>((resolve) => (answer = resolve));
   const updater = createPartialUpdater({
+    eventController: router.eventController,
     store: router.store,
     client: {
       fetchPartial: async (request: { fill?: boolean }) => {

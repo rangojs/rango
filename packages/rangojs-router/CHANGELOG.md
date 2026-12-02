@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+### Added: `useInterceptSource()`, the address of the page under an open intercept
+
+**Before.** When an `intercept()` opened a modal or a drawer over a page, the
+address bar, `usePathname()` and `useNavigation().location` moved to the
+intercept's URL while the page stayed on screen under it. No public API gave
+that page's own address, so a page that reads loaders or reacts to the
+address could not tell "a modal is open over me" from "I was left", and apps
+read the router's private `history.state` fields to find out.
+
+**Now.** `useInterceptSource()` from `@rangojs/router/client` returns the
+path, search and hash of the page under the open intercept, or `null` when
+none is open:
+
+```tsx
+"use client";
+import { useInterceptSource, usePathname } from "@rangojs/router/client";
+
+// On the /chat/:id page, with a settings drawer intercepted over it.
+function LiveUpdates({ chatPath }: { chatPath: string }) {
+  const pathname = usePathname(); // "/settings" while the drawer is open
+  const source = useInterceptSource(); // "/chat/42" while it is open, else null
+  useSubscription(chatPath, pathname === chatPath || source === chatPath);
+  return null;
+}
+```
+
+- A link from inside the intercept to another intercepted URL keeps the same
+  page; Back and Forward onto an intercept's entry give that entry's page;
+  Back out of it, a link to a page no intercept takes, a reload,
+  `router.refresh()` or a direct visit at the intercept's URL read `null`.
+- A Back/Forward onto an intercept's entry that the server answers with the
+  URL's full page (its `when` no longer selects the intercept) now commits
+  that page as a full page: the hook reads `null`, and the entry is a full
+  page from then on, so a later Back/Forward onto it restores that page from
+  the history cache instead of fetching it, or reloading the document from
+  another page.
+- A navigation, Back/Forward, refresh or `prefetch: false` fill that fails,
+  or an action whose request fails on the network, reads `null`: its error
+  boundary replaces the whole page, the page under an intercept included.
+- It changes with `usePathname()`, in the commit that brings the page it
+  describes: a held navigation keeps the page on screen's value, and the
+  commit that moves the address to the intercept's URL carries it, before the
+  intercept's own segment has streamed or drawn.
+- It returns a string, so a reader renders only when the address under the
+  intercept changes: other navigations, loader data and handle values do not
+  render it.
+- `renderRoute`'s `router.navigate(url, { intercept: true })` models an
+  intercepted navigation in a unit test: the page on screen stays under the
+  view, and the hook reads it there and after a back/forward onto the entry.
+
+Without it nothing changes: an app that never reads the hook behaves as before.
+
 ## 0.37.1 (2026-11-28)
 
 ### Fixed: a loader refresh that lands while a server action's update is on its way stays on the page ([#1458](https://github.com/rangojs/rango/pull/1458))

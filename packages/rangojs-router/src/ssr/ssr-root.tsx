@@ -137,6 +137,8 @@ function createSsrEventController(opts: {
     getLocationState: () => undefined,
     takeTreelessLocationState: () => false,
     setLocation: () => {},
+    // A document never renders an intercept.
+    getInterceptSource: () => null,
     startNavigation: () => {
       throw new Error("Navigation not supported during SSR");
     },

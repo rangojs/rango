@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from "vitest";
-import { useState } from "react";
+import { memo, useLayoutEffect, useState } from "react";
 import { cleanup, fireEvent } from "@testing-library/react";
 import { useRouter } from "../../browser/react/use-router.js";
 import { useHref } from "../../browser/react/use-href.js";
+import { useInterceptSource } from "../../browser/react/use-intercept-source.js";
 import { renderRoute } from "../render-route.js";
 
 afterEach(() => {
@@ -63,5 +64,63 @@ describe("useRouter / useHref referential stability (renderRoute)", () => {
     }
     await renderRoute([{ path: "/", Component: Probe }], { request: "/" });
     expect(resolved).toBe("/widgets");
+  });
+});
+
+// useInterceptSource returns a string, so its value is stable by content: a
+// memoized reader commits only when the address under the view changes, never
+// for another navigation, a loader update or an unrelated local-state change.
+describe("useInterceptSource stability (renderRoute)", () => {
+  it("commits its reader only when the source changes, and returns the same value across a re-render", async () => {
+    let commits = 0;
+    const values: Array<string | null> = [];
+    const SourceProbe = memo(function SourceProbe() {
+      const source = useInterceptSource();
+      values.push(source);
+      useLayoutEffect(() => {
+        commits++;
+      });
+      return <i data-testid="source">{source ?? "none"}</i>;
+    });
+    function Page() {
+      const [n, setN] = useState(0);
+      return (
+        <>
+          <SourceProbe />
+          <button data-testid="bump" onClick={() => setN(n + 1)}>
+            {n}
+          </button>
+        </>
+      );
+    }
+
+    const { getByTestId, router } = await renderRoute(
+      [{ path: "/feed", Component: Page }],
+      { request: "/feed" },
+    );
+    const mounted = commits;
+    const delta = () => commits - mounted;
+
+    fireEvent.click(getByTestId("bump"));
+    await router.navigate("/feed?tab=top");
+    await router.refresh();
+    expect(delta(), "no view: no commit").toBe(0);
+
+    await router.navigate("/photos/1", { intercept: true });
+    expect(getByTestId("source").textContent).toBe("/feed?tab=top");
+    expect(delta(), "the view opens").toBe(1);
+
+    await router.navigate("/photos/2", { intercept: true });
+    fireEvent.click(getByTestId("bump"));
+    expect(delta(), "another view over the same page").toBe(1);
+
+    await router.navigate("/feed");
+    expect(getByTestId("source").textContent).toBe("none");
+    expect(delta(), "the view closes").toBe(2);
+    expect(values.filter((v, i) => i === 0 || values[i - 1] !== v)).toEqual([
+      null,
+      "/feed?tab=top",
+      null,
+    ]);
   });
 });

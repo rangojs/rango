@@ -78,20 +78,25 @@ export function useRouteState<T>(
 export interface UrlRoute {
   location: URL;
   params: Record<string, string>;
+  /** EventController.getInterceptSource. */
+  interceptSource: string | null;
 }
 
 const NO_ROUTE: UrlRoute = {
   location: new URL("/", "http://localhost"),
   params: Object.freeze({}) as Record<string, string>,
+  interceptSource: null,
 };
 
 const routeOf = (controller: EventController): UrlRoute => ({
   location: controller.getState().location,
   params: controller.getParams(),
+  interceptSource: controller.getInterceptSource(),
 });
 
 /**
- * A URL hook's value (usePathname, useParams, useSearchParams): `read` of the
+ * A URL hook's value (usePathname, useParams, useSearchParams,
+ * useInterceptSource): `read` of the
  * route, seeded from the hydration snapshot while the document hydrates, then
  * set as the store notifies it and at a page's release (useRouteState). The
  * release rides the handle channel. `read` applies when the store changes,
@@ -111,7 +116,12 @@ export function useUrlValue<T>(
     const hydration = ctx.eventController.getHydrationSnapshot();
     return read(
       hydration
-        ? { location: hydration.state.location, params: hydration.params }
+        ? {
+            location: hydration.state.location,
+            params: hydration.params,
+            // The document's HTML never shows an intercept.
+            interceptSource: null,
+          }
         : routeOf(ctx.eventController),
     );
   }, same);

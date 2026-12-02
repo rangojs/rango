@@ -147,7 +147,7 @@ describe("usePathname", () => {
 
     // Navigate to a new pathname; the controller notifies the hook.
     const newLocation = new URL("http://localhost/about");
-    ec.setLocation(newLocation);
+    ec.setLocation(newLocation, null);
     ec.flushRouteState();
 
     expect(setPathname).toHaveBeenCalledWith("/about");

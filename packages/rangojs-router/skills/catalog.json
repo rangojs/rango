@@ -107,7 +107,7 @@
     },
     {
       "name": "hooks",
-      "description": "Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. \"how do I read the route param in a component\", \"set the page title from a client component\".",
+      "description": "Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. \"how do I read the route param in a component\", \"set the page title from a client component\".",
       "argumentHint": "[hook-name]",
       "path": "skills/hooks/SKILL.md"
     },
@@ -125,7 +125,7 @@
     },
     {
       "name": "intercept",
-      "description": "Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, or asking \"how do I show this page in a modal\".",
+      "description": "Define intercept routes for modals, slide-overs, and soft navigation patterns in @rangojs/router. Use when opening a route as a modal/overlay on top of the current page while keeping the URL shareable, asking \"how do I show this page in a modal\", or reading the address of the page under an open modal (useInterceptSource).",
       "argumentHint": "[@slot-name] [route-to-intercept]",
       "path": "skills/intercept/SKILL.md"
     },
