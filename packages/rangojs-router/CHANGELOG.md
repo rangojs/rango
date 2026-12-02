@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.1 (2026-12-02)
 
-### Fixed: a link inside an open intercept that changes only the search stays in the intercept
+### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))
 
 **Before.** A link from inside an open `intercept()` to the intercept's own
 path left the intercept for the full page whatever its search said. A filter
@@ -20,7 +20,7 @@ intercept again over the same page, with the new search.
   and a link to `/item/2` stays in the intercept. A "View full details" link
   on an intercept whose URL carries a search must carry that search too.
 
-### Fixed: an intercept whose `when` reads only `from` no longer blocks the instant frame on pages it rejects
+### Fixed: an intercept whose `when` reads only `from` no longer blocks the instant frame on pages it rejects ([#1464](https://github.com/rangojs/rango/pull/1464))
 
 **Before.** A click to a `clientUrls()` route draws the destination at once
 unless an intercept may take it from the page on screen. Every intercept on
