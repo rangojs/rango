@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed: the router requires `@vitejs/plugin-rsc` `^0.5.41`
+
+**Before.** The router's range was `^0.5.38`, so a fresh install already
+resolved 0.5.41, but the router's own tests ran on 0.5.38.
+
+**Now.** The range is `^0.5.41`, the version a fresh install gets, and the
+router's tests run on it together with `@vitejs/plugin-react` 6.3 and React
+19.3.1. No change in your code. plugin-rsc 0.5.40 and 0.5.41 register an
+inline `"use server"` function at module scope, resolve a server reference only
+through the module's own exports, and share one assets manifest between server
+builds.
+
 ## 0.38.0 (2026-12-02)
 
 ### Added: `useInterceptSource()`, the address of the page under an open intercept ([#1460](https://github.com/rangojs/rango/pull/1460))
