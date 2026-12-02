@@ -805,13 +805,13 @@ describe("navigation-bridge link inside an open intercept", () => {
   const SOURCE = "http://localhost/list";
 
   /**
-   * A link to `to` from /item/2, open as an intercept over /list, while the
-   * target's entry caches a fresh full page.
+   * A link to `to` from `from` (/item/2 by default), open as an intercept
+   * over /list, while the target's entry caches a fresh full page.
    */
-  async function linkInside(to: string) {
+  async function linkInside(to: string, from = "http://localhost/item/2") {
     vi.stubGlobal("window", {
       location: {
-        href: "http://localhost/item/2",
+        href: from,
         origin: "http://localhost",
       },
       history: {
@@ -877,6 +877,33 @@ describe("navigation-bridge link inside an open intercept", () => {
   it("control: a link to the intercept's own URL leaves it, as before", async () => {
     const { mode } = await linkInside("/item/2");
     expect(mode).toEqual({ type: "leave-intercept" });
+  });
+
+  it("a link to the intercept's own URL with its search leaves it", async () => {
+    const { mode } = await linkInside(
+      "/item/2?tab=notes",
+      "http://localhost/item/2?tab=notes",
+    );
+    expect(mode).toEqual({ type: "leave-intercept" });
+  });
+
+  it("a link that adds a search to the intercept's path stays in the intercept", async () => {
+    const { mode } = await linkInside("/item/2?comment=7");
+    expect(mode).toMatchObject({
+      type: "navigate",
+      interceptSourceUrl: SOURCE,
+    });
+  });
+
+  it("a link that drops the intercept's search stays in the intercept", async () => {
+    const { mode } = await linkInside(
+      "/item/2",
+      "http://localhost/item/2?q=src",
+    );
+    expect(mode).toMatchObject({
+      type: "navigate",
+      interceptSourceUrl: SOURCE,
+    });
   });
 });
 

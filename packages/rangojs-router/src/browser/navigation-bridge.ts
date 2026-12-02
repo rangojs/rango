@@ -470,18 +470,23 @@ export function createNavigationBridge(
 
       // Only abort pending requests when navigating to a different route
       // Same-route navigation (e.g., /todos -> /todos) should not cancel in-flight actions
-      const currentPath = new URL(window.location.href).pathname;
+      const currentUrl = new URL(window.location.href);
+      const currentPath = currentUrl.pathname;
       const targetPath = targetUrl.pathname;
       if (currentPath !== targetPath) {
         eventController.abortNavigation();
       }
 
-      // Check if we're "leaving intercept" - navigating from intercept to same URL without intercept
-      // This happens when clicking "View Full Details" in an intercept modal
+      // A link to the open intercept's own URL ("View full details") leaves
+      // it for the full page. Its own URL includes the search: a link that
+      // only changes it (a filter, a `?comment=`) is another URL of the
+      // intercepted route and stays in the intercept, resolved from its source.
       const currentHistoryState = window.history.state;
       const isCurrentlyIntercept = currentHistoryState?.intercept === true;
-      const isSamePathNavigation = currentPath === targetPath;
-      const isLeavingIntercept = isCurrentlyIntercept && isSamePathNavigation;
+      const isLeavingIntercept =
+        isCurrentlyIntercept &&
+        currentPath === targetPath &&
+        currentUrl.search === targetUrl.search;
 
       if (isLeavingIntercept) {
         debugLog(

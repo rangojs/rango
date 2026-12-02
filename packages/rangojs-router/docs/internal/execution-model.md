@@ -164,7 +164,8 @@ cache.
 | A route no intercept takes from the source | the same                               | The target's full page                                                       |
 | The source's route with other params       | the same                               | That page; its loaders re-run, whatever the intercept's params               |
 | The source page itself                     | the same                               | The source again (`match-api.ts` forces the route segment); its loaders kept |
-| The intercept's own URL                    | `leave-intercept`, no source           | Leaves the intercept for the full page                                       |
+| The intercept's path with another search   | committed URL, ids held, source header | That URL in the intercept, over the source                                   |
+| The intercept's own URL (path and search)  | `leave-intercept`, no source           | Leaves the intercept for the full page                                       |
 
 A refresh reloads the intercept's URL the same way. `router.refresh()`, and
 the refresh another tab's action triggers (`navigation-bridge.ts` `refresh`),

@@ -146,4 +146,25 @@ export function runInterceptBoundaryTests(
     await expectIntercept(page);
     await expect(page.getByTestId("ib-cart")).toHaveText("cart:1");
   });
+
+  test("a link inside an open intercept that changes only the search keeps the intercept; a link to its own URL then opens the full page", async ({
+    page,
+    context,
+  }) => {
+    await open(context, page);
+    await openItem(page);
+    await expect(page.getByTestId("ib-modal-tab")).toHaveText("none");
+
+    await page.getByTestId("ib-modal-notes").click();
+    await expect(page).toHaveURL(options.url(`${ITEM}?tab=notes`));
+    await expect(page.getByTestId("ib-modal-tab")).toHaveText("notes");
+    await expect(page.getByTestId("ib-list")).toBeVisible();
+    await expect(page.getByTestId("ib-item-page")).toHaveCount(0);
+
+    await page.getByTestId("ib-modal-notes").click();
+    await expect(page.getByTestId("ib-item-page")).toBeVisible();
+    await expect(page.getByTestId("ib-modal")).toHaveCount(0);
+    await expect(page.getByTestId("ib-list")).toHaveCount(0);
+    await expect(page).toHaveURL(options.url(`${ITEM}?tab=notes`));
+  });
 }
