@@ -116,6 +116,7 @@ import { isPlaceholder } from "../types/segments.js";
 import { interceptMatched } from "../browser/intercept-utils.js";
 import type { MatchContext, MatchPipelineState } from "./match-context.js";
 import { appendMetric } from "./metrics.js";
+import { publicRouteName } from "../route-name.js";
 import {
   collectInterceptTargetNames,
   interceptSegmentIds,
@@ -214,8 +215,19 @@ export function buildMatchResult<TEnv>(
 
   // Intercept targets reachable when THIS location becomes a navigation
   // origin — the browser-local clientUrls matcher declines its optimistic
-  // presentation for these (see collectInterceptTargetNames).
-  const interceptTargets = collectInterceptTargetNames(ctx.manifestEntry);
+  // presentation for these (see collectInterceptTargetNames). An open
+  // intercept's next navigation comes from its source, the `from` this
+  // request's when() saw.
+  const interceptTargets = collectInterceptTargetNames(
+    ctx.manifestEntry,
+    ctx.interceptResult
+      ? ctx.interceptSelectorContext.from
+      : {
+          url: ctx.url,
+          params: ctx.matched.params,
+          routeName: publicRouteName(ctx.routeKey),
+        },
+  );
   const sourceHeld = (
     ctx.handlerContext as InternalHandlerContext<any, TEnv> | undefined
   )?._sourceHeld;

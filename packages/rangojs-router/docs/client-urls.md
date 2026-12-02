@@ -1222,10 +1222,15 @@ Composition limits around a client include, locked explicitly:
   claimed targets — payload metadata ships the current location's intercept
   target names, and the browser matcher composes the local record's canonical
   name to check membership — so the origin stays untouched until the canonical
-  response commits the modal. `when`-conditional intercepts suppress
-  conservatively (selectors need live navigation context); worst case a
-  non-intercepted navigation loses its optimistic presentation, never the
-  reverse.
+  response commits the modal. A `when` that reads only `from` is decided per
+  page: `collectInterceptTargetNames()` (`router/intercept-resolution.ts`)
+  calls each selector with the page as the origin of its next navigation
+  (the intercept's source while one is open), and leaves the target out when
+  one returned `false` having read nothing else. A `when` that reads `to`,
+  `request`, `env` or `segments`, throws, or returns anything but `false`
+  stays conservative, as does every client-declared intercept (its
+  synthesized origin check reads `to`): worst case a non-intercepted
+  navigation loses its optimistic presentation, never the reverse.
   One narrow edge: a back/forward restore served purely from the history cache
   keeps the previous location's target set until the next fresh commit.
 - A clientUrls include NESTED inside another include module — including async

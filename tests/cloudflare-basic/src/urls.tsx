@@ -410,6 +410,11 @@ import mixedClientUrls from "./mixed-client/urls.js";
 import pureClientUrls from "./client-urls/urls.js";
 import { rewritePatterns } from "./pages/rewrite.js";
 import clientUrlsInterceptPatterns from "./client-urls/intercept.js";
+import fromOnlyClientUrls from "./client-urls-from-only/urls.js";
+import {
+  ClientUrlsFromOnlySheet,
+  ClientUrlsFromOnlyShell,
+} from "./client-urls-from-only/server.js";
 import slowClientUrls, { SlowChrome } from "./client-urls/slow.js";
 import layoutLoaderClientUrls from "./client-urls-layout-loader/urls.js";
 import componentUseClientUrls from "./client-urls-component-use/urls.js";
@@ -751,6 +756,7 @@ export const urlpatterns = urls(
     loading,
     cache,
     include,
+    intercept,
     middleware,
     transition,
     revalidate,
@@ -1361,6 +1367,21 @@ export const urlpatterns = urls(
         include("/__client-urls-intercept", clientUrlsInterceptPatterns, {
           name: "clientUrlsIntercept",
         }),
+        // An intercept over a clientUrls target whose when() reads only
+        // `from`: it opens over the group's chat page, and every other page
+        // keeps the instant frame for the target (e2e/client-urls.test.ts,
+        // body in tests/shared-e2e).
+        layout(ClientUrlsFromOnlyShell, () => [
+          include("/client-urls-from-only", fromOnlyClientUrls, {
+            name: "clientFromOnly",
+          }),
+          intercept(
+            "@sheet",
+            ".clientFromOnly.review",
+            ClientUrlsFromOnlySheet,
+            { when: ({ from }) => from.routeName === "clientFromOnly.chat" },
+          ),
+        ]),
         // Route middleware vars (createVar token + string key) reach a group
         // loader on the document and partial lanes; the fetch lane is pinned
         // separately (e2e/client-urls-vars.test.ts).

@@ -8,6 +8,7 @@ import {
   expectParamMountInterceptOpens,
   expectParamMountLocaleSwitchNavigates,
   expectCompetingServerRouteGetsNoFrame,
+  expectFromOnlyInterceptKeepsTheFrame,
   expectReturnToCommittedRouteFromOptimisticFrameShowsTheDestination,
 } from "@shared/e2e";
 import { useFixture, type Fixture } from "./fixture";
@@ -225,6 +226,15 @@ function runClientUrlsSpec(f: Fixture): void {
       path: "/client-urls-olocale",
       locale: "-",
       germanPath: "/client-urls-olocale/de",
+    });
+  });
+
+  test("an intercept whose when() reads only from keeps the frame on a page it rejects and opens from the page it accepts", async ({
+    page,
+  }) => {
+    using _ = expectNoPageError(page);
+    await expectFromOnlyInterceptKeepsTheFrame(page, {
+      url: (pathname) => f.url(pathname),
     });
   });
 

@@ -12,6 +12,7 @@ import type {
   InterceptSelectorContext,
 } from "../server/context";
 import type { InternalHandlerContext, ResolvedSegment } from "../types";
+import type { ServerRouteLocation } from "../types/segments.js";
 import {
   handleHandlerResult,
   warnOnStreamedResponse,
@@ -120,20 +121,69 @@ function findOnChain<T>(
  * the navigation origin. Shipped in payload metadata so the browser-local
  * clientUrls matcher can DECLINE its optimistic presentation for targets an
  * intercept would claim (the committed result keeps the origin page + modal,
- * so destination loading would flash and revert). Deliberately includes
- * `when`-conditional intercepts: selectors need the live navigation context,
- * so the browser stays conservative — worst case a non-intercepted navigation
- * loses its optimistic loading, never the reverse.
+ * so destination loading would flash and revert).
+ *
+ * `from` is this page as the origin of its next navigation (the intercept
+ * source while one is open), the `from` a navigation's when() sees. Given it,
+ * an intercept whose when() is decided by `from` alone and rejects it is left
+ * out (interceptRejectsOrigin). Any other when() stays listed: a selector that
+ * needs the navigation's target, request, env or segments cannot be decided
+ * here, so the browser stays conservative — a non-intercepted navigation may
+ * lose its optimistic frame, never the reverse.
  */
 export function collectInterceptTargetNames(
   fromEntry: EntryData | null,
+  from?: ServerRouteLocation,
 ): string[] {
   const names = new Set<string>();
   findOnChain(fromEntry, (intercept) => {
-    names.add(intercept.routeName);
+    if (
+      !names.has(intercept.routeName) &&
+      !(from && interceptRejectsOrigin(intercept, from))
+    ) {
+      names.add(intercept.routeName);
+    }
     return undefined;
   });
   return [...names];
+}
+
+const UNDECIDED_FIELDS = ["to", "request", "env", "segments"] as const;
+
+/**
+ * Whether `intercept`'s when() rejects every navigation from `from`, judged
+ * from `from` alone: some selector returned `false` having read nothing but
+ * `from` (all must pass, so one such false decides). Every other field is a
+ * getter that records the read and returns undefined; a selector that read
+ * one, threw or returned anything but `false` decides nothing. Never logs or
+ * reports: an undecided selector leaves the target listed, and the
+ * navigation's own when() evaluation (evaluateInterceptWhen) reports a throw.
+ */
+export function interceptRejectsOrigin(
+  intercept: InterceptEntry,
+  from: ServerRouteLocation,
+): boolean {
+  for (const fn of intercept.when ?? []) {
+    let readOther = false;
+    const context = { from } as InterceptSelectorContext;
+    for (const field of UNDECIDED_FIELDS) {
+      Object.defineProperty(context, field, {
+        enumerable: true,
+        get() {
+          readOther = true;
+          return undefined;
+        },
+      });
+    }
+    let result: unknown;
+    try {
+      result = fn(context);
+    } catch {
+      continue;
+    }
+    if (result === false && !readOther) return true;
+  }
+  return false;
 }
 
 /**

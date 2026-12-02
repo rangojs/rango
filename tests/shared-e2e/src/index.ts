@@ -130,6 +130,8 @@ export {
 export type { ClientUrlsLocaleOptions } from "./client-urls-locale-scenario.js";
 export { expectCompetingServerRouteGetsNoFrame } from "./client-urls-compete-scenario.js";
 export type { ClientUrlsCompeteOptions } from "./client-urls-compete-scenario.js";
+export { expectFromOnlyInterceptKeepsTheFrame } from "./client-urls-from-only-scenario.js";
+export type { ClientUrlsFromOnlyOptions } from "./client-urls-from-only-scenario.js";
 export { expectComponentUseItemsDriveTheRoute } from "./client-urls-component-use-scenario.js";
 export type { ClientUrlsComponentUseOptions } from "./client-urls-component-use-scenario.js";
 export type { LoaderElementScenarioOptions } from "./loader-element-scenario.js";
