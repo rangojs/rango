@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.0 (2026-12-02)
 
-### Added: `useInterceptSource()`, the address of the page under an open intercept
+### Added: `useInterceptSource()`, the address of the page under an open intercept ([#1460](https://github.com/rangojs/rango/pull/1460))
 
 **Before.** When an `intercept()` opened a modal or a drawer over a page, the
 address bar, `usePathname()` and `useNavigation().location` moved to the
