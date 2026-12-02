@@ -66,10 +66,22 @@ export const interceptBoundaryPatterns = urls(
       path("/other", () => <div data-testid="ib-other">Other</div>, {
         name: "other",
       }),
-      // Opened from the list, the item is a modal over it.
-      intercept("@modal", ".item", () => (
+      // Opened from the list, the item is a modal over it. Its Notes link
+      // changes only the search: from the item it stays in the modal, and
+      // from item?tab=notes it is the modal's own URL, which opens the page.
+      intercept("@modal", ".item", (ctx) => (
         <div data-testid="ib-modal">
           <InterceptBoundaryItemControls />
+          <span data-testid="ib-modal-tab">
+            {ctx.searchParams.get("tab") ?? "none"}
+          </span>
+          <Link
+            to="/intercept-boundary/item?tab=notes"
+            prefetch="none"
+            data-testid="ib-modal-notes"
+          >
+            Notes
+          </Link>
         </div>
       )),
     ]),

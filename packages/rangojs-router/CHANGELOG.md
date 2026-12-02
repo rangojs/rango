@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: a link inside an open intercept that changes only the search stays in the intercept
+
+**Before.** A link from inside an open `intercept()` to the intercept's own
+path left the intercept for the full page whatever its search said. A filter
+form or a `?comment=` link in a drawer over a chat
+(`/review/21` to `/review/21?comment=7`) closed the drawer and drew the
+review's full page in place of the chat.
+
+**Now.** Only a link to the intercept's own URL, its path and its search,
+leaves it ("View full details"). A link that changes only the search is
+another URL of the intercepted route: the server resolves it from the page
+under the intercept, as it does a link to another item, so it opens in the
+intercept again over the same page, with the new search.
+
+- From `/item/2?tab=notes`, a link to `/item/2?tab=notes` opens the full page
+  and a link to `/item/2` stays in the intercept. A "View full details" link
+  on an intercept whose URL carries a search must carry that search too.
+
 ## 0.38.0 (2026-12-02)
 
 ### Added: `useInterceptSource()`, the address of the page under an open intercept ([#1460](https://github.com/rangojs/rango/pull/1460))
