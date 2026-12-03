@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.38.1 (2026-12-02)
+
+### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))
+
+**Before.** A link from inside an open `intercept()` to the intercept's own
+path left the intercept for the full page whatever its search said. A filter
+form or a `?comment=` link in a drawer over a chat
+(`/review/21` to `/review/21?comment=7`) closed the drawer and drew the
+review's full page in place of the chat.
+
+**Now.** Only a link to the intercept's own URL, its path and its search,
+leaves it ("View full details"). A link that changes only the search is
+another URL of the intercepted route: the server resolves it from the page
+under the intercept, as it does a link to another item, so it opens in the
+intercept again over the same page, with the new search.
+
+- From `/item/2?tab=notes`, a link to `/item/2?tab=notes` opens the full page
+  and a link to `/item/2` stays in the intercept. A "View full details" link
+  on an intercept whose URL carries a search must carry that search too.
+
+### Fixed: an intercept whose `when` reads only `from` no longer blocks the instant frame on pages it rejects ([#1464](https://github.com/rangojs/rango/pull/1464))
+
+**Before.** A click to a `clientUrls()` route draws the destination at once
+unless an intercept may take it from the page on screen. Every intercept on
+the page's layout counted, whatever its `when` said, so an intercept that
+opens only from one page turned the instant frame off for its target on every
+page under that layout. Links from the other pages waited for the server.
+
+**Now.** An intercept whose `when` reads only `from` is decided per page. The
+pages it rejects keep the instant frame; the page it accepts still opens the
+intercept. A `when` that reads `to`, `request`, `env` or `segments` stays as
+before on every page.
+
+```tsx
+// urls.tsx: a sheet over the chat page only.
+layout(AppLayout, () => [
+  include("/app", appClientUrls, { name: "app" }),
+  intercept("@quick", ".app.review", ReviewSheet, {
+    when: ({ from }) => from.routeName === "app.chat",
+  }),
+]);
+// A link to /app/review/1 from /app/settings now draws the review page's
+// loading() at the click; from /app/chat it opens the sheet.
+```
+
+The page render calls such a `when` once with only `from` set, to decide; a
+selector that reads anything else there, or throws, keeps the old behaviour
+and is not logged.
+
 ## 0.38.0 (2026-12-02)
 
 ### Added: `useInterceptSource()`, the address of the page under an open intercept ([#1460](https://github.com/rangojs/rango/pull/1460))

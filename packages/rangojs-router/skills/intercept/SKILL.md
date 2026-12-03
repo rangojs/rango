@@ -70,6 +70,8 @@ export const urlpatterns = urls(({ path, layout, intercept, loader, loading }) =
 | Direct URL `/shop/product/abc`, or a reload           | Full `<ProductPage />` page                          |
 | `router.refresh()`, or another tab's action           | Full `<ProductPage />` page, as a reload             |
 | Link inside the intercept to another intercepted URL  | That intercept, over the same source page            |
+| Link inside it that changes only the search           | The intercept at that URL, over the same source page |
+| Link inside it to its own URL, path and search        | Full `<ProductPage />` page                          |
 | Back from the open intercept                          | The intercept closes; the source page stays          |
 | Back/Forward onto the intercept's entry               | The intercept over its source page                   |
 | The same, uncached, from a page other than the source | Full `<ProductPage />` page, as a document load      |
@@ -329,6 +331,18 @@ screen. `routeName` is set for named routes only. Pass an array of predicates
 for AND logic (all must return true). Omit `when` entirely and the intercept
 always activates. A selector that throws does not intercept: the full page
 renders and the error is logged with the route name.
+
+When the target is a `clientUrls()` route, a click to it draws the
+destination at once unless an intercept may take it from the page on screen.
+Write the `when` from `from` alone (`({ from }) => from.routeName ===
+"chat"`) and the pages it rejects keep that instant frame: each page render
+also calls the selector with only `from` set, the page as the origin of its
+next navigation, and a `false` there drops the target from that page's list.
+A selector that reads `to`, `request`, `env` or `segments` is not decided
+there and keeps the target listed on every page under its layout, so its
+links wait for the server. That extra call ignores what the selector
+returns otherwise, never logs, and does not replace the navigation's own
+`when` evaluation.
 
 A server action from an open intercept re-renders that intercept, the one
 whose slot the page holds, and opens no other intercept that targets the

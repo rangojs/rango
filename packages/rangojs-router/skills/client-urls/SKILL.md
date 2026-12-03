@@ -706,6 +706,14 @@ every field must be JSON-projectable. Scoping is module-local: only
 navigations originating inside this `clientUrls()` group render the intercept;
 a hard load of the target URL renders the full route.
 
+A click to a group route that an intercept may take from the page on screen
+(any server `intercept()` above the page, or the group's own) waits for the
+server instead of drawing the destination, so the modal opens over the page
+without a flash. A server `intercept()` whose `when` reads only `from`
+(`({ from }) => from.routeName === "chat"`) is decided per page: the pages it
+rejects keep the instant frame. One that reads `to` keeps every page's
+clicks to the target waiting.
+
 ## Pitfalls
 
 - **Duplicate patterns or names throw** at definition time, per definition.

@@ -492,7 +492,12 @@ to the existing navigation bridge. It can select transient destination
 `loading()` and set `useOutlet().pending` for a different matched client route.
 The existing partial Flight fetch, global middleware, server match, history, and
 commit path remain authoritative. Hard SSR and hydration use the materialized
-server projection.
+server projection. The local match declines for a route an intercept may take
+from the page on screen: every payload ships `MatchResult.interceptTargets`
+(`collectInterceptTargetNames` in `router/intercept-resolution.ts`, called by
+`buildMatchResult`), which leaves out an intercept whose `when` read only
+`from` and returned `false` for this page as the origin of its next navigation
+(`interceptRejectsOrigin`; the intercept's source while one is open).
 
 ### Data Loading
 

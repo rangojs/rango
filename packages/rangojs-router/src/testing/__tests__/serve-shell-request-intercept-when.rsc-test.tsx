@@ -83,7 +83,10 @@ describe("intercept({ when }) selector context", () => {
 
     const skipped = await serve("/item/skip", "/list/open");
     expect(interceptSegmentIds(skipped.flight)).toEqual([]);
-    expect(when).toHaveBeenCalledTimes(3);
+    // One full context per navigation. The page's interceptTargets also call
+    // it with `from` alone; its read of `to` throws there, which keeps the
+    // target listed and records nothing here.
+    expect(seen).toHaveLength(3);
   });
 
   it("a throwing selector renders the full page (no intercept) and logs the route name", async () => {
