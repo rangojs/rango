@@ -5,12 +5,12 @@ name: Changelog
 # "No CHANGELOG entry: <reason>". Draft PRs and chore(release) PRs pass; marking
 # a draft ready re-runs the check.
 #
-# pull_request_target runs the BASE branch's workflow and script. This job
-# never executes PR code: it reads the changed-file list, the PR text and the
-# two CHANGELOG versions through the API. PR text reaches the script through
-# env vars and a JSON file, never through shell interpolation.
+# Runs on pull_request with a read-only token and no secrets. A PR runs its
+# own copy of this workflow and script; that is accepted, because this check
+# is a reminder, not a security gate. PR text reaches the script through env
+# vars and a JSON file, never through shell interpolation.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 concurrency:
@@ -27,8 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Default ref for pull_request_target is the base branch: trusted code.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
