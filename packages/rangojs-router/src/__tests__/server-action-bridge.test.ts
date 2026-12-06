@@ -1729,6 +1729,81 @@ describe("server-action-bridge follow-up", () => {
     expect(alone.fetchPartial).not.toHaveBeenCalled();
   });
 
+  it("an action that skipped its render for a sibling still reaches the page when that sibling lands navigated away with keepClientCache()", async () => {
+    const t = setup();
+    const keep = t.act("hash#keep");
+    t.navigate("/other").commit();
+    const plain = t.act("hash#plain");
+
+    // The plain action lands first on the page on screen: the keep action
+    // is still fetching, so it skips its render.
+    await t.respond(1, saved("plain"));
+    await expect(plain).resolves.toBe("plain");
+    await t.flush();
+    expect(t.onUpdate).not.toHaveBeenCalled();
+    expect(t.fetchPartial).not.toHaveBeenCalled();
+
+    // The keep action lands navigated away: it commits nothing of its own.
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.flush();
+
+    // The plain action's write reaches "/other": its render, or a refetch.
+    const shown =
+      t.onUpdate.mock.calls.length > 0 ||
+      t.refetches().some((r) => r.targetUrl === "http://localhost/other");
+    expect(shown).toBe(true);
+  });
+
+  it("an action that skipped its render for a sibling still reaches an intercept the user moved within by replace before the sibling landed", async () => {
+    const t = setup();
+    t.show("/chat/1/review", "/chat/1");
+    const keep = t.act("hash#keep");
+    t.navigate("/chat/1/review/comment", { replace: true }).commit("/chat/1");
+    const plain = t.act("hash#plain");
+
+    await t.respond(1, saved("plain"));
+    await expect(plain).resolves.toBe("plain");
+    await t.flush();
+    expect(t.onUpdate).not.toHaveBeenCalled();
+
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.flush();
+
+    const shown =
+      t.onUpdate.mock.calls.length > 0 ||
+      t
+        .refetches()
+        .some((r) => r.targetUrl === "http://localhost/chat/1/review/comment");
+    expect(shown).toBe(true);
+  });
+
+  it("an action from a page the user left does not clear the consolidation two actions of the page on screen owe", async () => {
+    const t = setup();
+    const keep = t.act("hash#keep");
+    t.navigate("/other").commit();
+    const first = t.act("hash#first");
+    const second = t.act("hash#second");
+
+    await t.respond(1, saved("one"));
+    await expect(first).resolves.toBe("one");
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.respond(2, saved("two"));
+    for (let i = 0; i < 5; i++) await t.flush();
+    // The consolidation repair, as when no action left its page: it holds
+    // the layout, so the route the two actions revalidated re-renders.
+    expect(t.refetches()).toEqual([
+      expect.objectContaining({
+        targetUrl: "http://localhost/other",
+        segmentIds: ["L0"],
+      }),
+    ]);
+    t.answerRefetch(0);
+    await expect(second).resolves.toBe("two");
+  });
+
   it("follows up a thrown action whose page the user left", async () => {
     const t = setup();
     const failure = new Error("out of stock");
