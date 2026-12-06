@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.2 (2026-12-06)
 
-### Fixed: an action's update reaches the page when an action sent before a navigation lands after it
+### Fixed: an action's update reaches the page when an action sent before a navigation lands after it ([#1467](https://github.com/rangojs/rango/pull/1467))
 
 **Before.** Two server actions overlapped across a navigation: action A was
 sent from one page, a navigation committed (a link, a replace, a move inside an
@@ -19,7 +19,7 @@ action sent from a page the user left no longer holds back or clears the redraw
 of actions sent from the page on screen: B draws its own answer when it lands,
 and actions of the same page still consolidate as before.
 
-### Fixed: Back after an instant-frame click lands where the page was left
+### Fixed: Back after an instant-frame click lands where the page was left ([#1469](https://github.com/rangojs/rango/pull/1469))
 
 **Before.** A click to a `clientUrls()` route whose destination shows at once
 (its `loading()`, or an inline `<Suspense>`) replaced the page before the
