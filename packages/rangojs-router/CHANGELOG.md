@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: Back after an instant-frame click lands where the page was left
+
+**Before.** A click to a `clientUrls()` route whose destination shows at once
+(its `loading()`, or an inline `<Suspense>`) replaced the page before the
+server answered. The browser then shortened the scroll to fit the frame, and
+the router saved the page's position only at the commit, after that. Back
+from the destination landed near the top: scrolled to 4302 on a long list,
+the position saved and restored was 799. A fully prefetched click, which
+commits with the frame, was not affected.
+
+**Now.** The position of the page being left is read the instant before the
+frame replaces it, and every save of that page (the commit, Back pressed while
+the frame shows, leaving the document) uses it until history moves. A frame
+given up with no commit (a click to a server route while it shows,
+`refresh()`, a redirect out of the group) puts the page back where it was.
+
+- With no frame on screen nothing changes: a navigation that keeps the page
+  until its commit (no boundary, a same-route link, an intercept) saves where
+  the user scrolled while waiting, as before.
+- Only with `<Html.ScrollRestoration>` mounted; without it the browser keeps
+  scroll, as before.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

@@ -137,6 +137,11 @@ export const ClientUrlsPulseLoader = createLoader(async () => {
   return `pulse:${pulseCounter}`;
 }, true);
 
+/** The detail's data behind the 400 ms middleware (client-urls-scroll.tsx). */
+export const ClientUrlsScrollLoader = createLoader(
+  async (ctx) => `detail:${ctx.params.id}`,
+);
+
 /** Instant data behind the 5s group middleware (client-urls-slow.tsx). */
 export const ClientUrlsSlowLoader = createLoader(async () => "slow-data");
 
