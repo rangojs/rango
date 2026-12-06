@@ -2501,6 +2501,12 @@ change (see Contract Change Process).
   instead, whenever an action of the batch wrote: a `keepClientCache()`
   action that lands last still discharges a directive-free sibling's
   consolidation, and a lone `keepClientCache()` action owes nothing.
+  Consolidation is scoped to the page an action was sent from, its pathname
+  and history key (`pageOnScreen` in `browser/server-action-bridge.ts`, the
+  identity the navigated-away test uses): an action sent from a page the user
+  left never holds back the render of an action sent from the page on screen
+  (`concurrent-skip`), and its navigated-away landing clears only its own
+  page's record (`pageConsolidation` in `browser/event-controller.ts`).
 - **R4. One per batch, after the user, never on an intercept.** The follow-up
   runs once, when the last action in flight exits (the action fence drops,
   `browser/action-fence.ts`). It waits for the navigation the user started to

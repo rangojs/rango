@@ -84,6 +84,18 @@ export interface ServerActionBridgeConfigWithController extends ServerActionBrid
 }
 
 /**
+ * The page on screen as an action sees it: the pathname and the history
+ * entry's key. Every commit that is not a traversal mints a new key (push,
+ * replace, shallow, intercept), and Back/Forward restores the entry's own.
+ * Pathname, not store.path: an intercept changes the URL without changing
+ * store.path (/kanban -> /kanban/card/1). One identity for the navigated-away
+ * test and the action's consolidation scope, so the two cannot disagree.
+ */
+function pageOnScreen(): string {
+  return JSON.stringify([window.location.pathname, window.history.state?.key]);
+}
+
+/**
  * Merge an action's location-state payload into history.state, restricted to
  * the keys this action is entitled to write. claimLocationState enforces
  * last-initiated-wins for same-key concurrent writes (a later-initiated sibling
@@ -404,19 +416,25 @@ export function createServerActionBridge(
     // Must use window.location (not store.path) because intercepts change URL
     // without changing store.path (e.g., /kanban -> /kanban/card/1)
     const actionStartPathname = window.location.pathname;
+    // The page the action was sent from; it scopes the action's
+    // consolidation (startAction).
+    const actionPage = pageOnScreen();
     // The page the action was sent from is no longer on screen: a navigation
     // committed since it started (the classifyActionOutcome rule). Its
     // response then commits nothing, and its exit owes the follow-up.
-    const navigatedSince = (): boolean =>
-      window.location.pathname !== actionStartPathname ||
-      window.history.state?.key !== locationKey;
+    const navigatedSince = (): boolean => pageOnScreen() !== actionPage;
     log("action start", { id, argsCount: args.length });
 
     // Start action in event controller - handles lifecycle tracking. The
     // current history key is the action's cohort: location-state arbitration is
     // scoped to it so a later action on a different entry cannot suppress this
     // one (and vice versa).
-    const handle = eventController.startAction(id, args, locationKey);
+    const handle = eventController.startAction(
+      id,
+      args,
+      locationKey,
+      actionPage,
+    );
     // Whether the action's response carried the keepClientCache() directive.
     // Set when the response arrives; gates the deferred invalidation below.
     let keepCache = false;
@@ -920,12 +938,11 @@ export function createServerActionBridge(
       const scenario = classifyActionOutcome({
         handleId: handle.id,
         inflightActions: eventController.getInflightActions(),
-        hadAnyConcurrentActions: eventController.hadAnyConcurrentActions(),
+        hadAnyConcurrentActions:
+          eventController.hadAnyConcurrentActions(actionPage),
         revalidatedSegments: handle.getRevalidatedSegments(),
-        actionStartPathname,
-        currentPathname: window.location.pathname,
-        actionStartLocationKey: locationKey,
-        currentLocationKey: window.history.state?.key,
+        page: actionPage,
+        currentPage: pageOnScreen(),
         reconciledSegmentCount: fullSegments.length,
         matchedCount: matched.length,
       });

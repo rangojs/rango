@@ -1729,33 +1729,28 @@ describe("server-action-bridge follow-up", () => {
     expect(alone.fetchPartial).not.toHaveBeenCalled();
   });
 
-  it("an action that skipped its render for a sibling still reaches the page when that sibling lands navigated away with keepClientCache()", async () => {
+  it("an action of the page on screen renders its answer while a keepClientCache() action sent from a page the user left is in flight", async () => {
     const t = setup();
     const keep = t.act("hash#keep");
     t.navigate("/other").commit();
     const plain = t.act("hash#plain");
 
-    // The plain action lands first on the page on screen: the keep action
-    // is still fetching, so it skips its render.
+    // The keep action belongs to "/", so it does not hold back the render of
+    // an action sent from "/other": that one commits its own answer.
     await t.respond(1, saved("plain"));
     await expect(plain).resolves.toBe("plain");
     await t.flush();
-    expect(t.onUpdate).not.toHaveBeenCalled();
-    expect(t.fetchPartial).not.toHaveBeenCalled();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
 
-    // The keep action lands navigated away: it commits nothing of its own.
+    // The keep action lands navigated away: it commits and owes nothing.
     await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
     await expect(keep).resolves.toBe("keep");
     await t.flush();
-
-    // The plain action's write reaches "/other": its render, or a refetch.
-    const shown =
-      t.onUpdate.mock.calls.length > 0 ||
-      t.refetches().some((r) => r.targetUrl === "http://localhost/other");
-    expect(shown).toBe(true);
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+    expect(t.fetchPartial).not.toHaveBeenCalled();
   });
 
-  it("an action that skipped its render for a sibling still reaches an intercept the user moved within by replace before the sibling landed", async () => {
+  it("an action renders its answer on an intercept the user moved within by replace while an action sent before the move is in flight", async () => {
     const t = setup();
     t.show("/chat/1/review", "/chat/1");
     const keep = t.act("hash#keep");
@@ -1765,18 +1760,13 @@ describe("server-action-bridge follow-up", () => {
     await t.respond(1, saved("plain"));
     await expect(plain).resolves.toBe("plain");
     await t.flush();
-    expect(t.onUpdate).not.toHaveBeenCalled();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
 
     await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
     await expect(keep).resolves.toBe("keep");
     await t.flush();
-
-    const shown =
-      t.onUpdate.mock.calls.length > 0 ||
-      t
-        .refetches()
-        .some((r) => r.targetUrl === "http://localhost/chat/1/review/comment");
-    expect(shown).toBe(true);
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+    expect(t.fetchPartial).not.toHaveBeenCalled();
   });
 
   it("an action from a page the user left does not clear the consolidation two actions of the page on screen owe", async () => {

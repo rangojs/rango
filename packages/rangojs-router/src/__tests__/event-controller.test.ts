@@ -1315,6 +1315,37 @@ describe("createEventController", () => {
       expect(ctrl.getInflightActions().size).toBe(0);
     });
 
+    it("scopes consolidation to the page an action was sent from", () => {
+      const ctrl = createController();
+      const left = ctrl.startAction("hash#a", [], "k1", "left");
+      const first = ctrl.startAction("hash#b", [], "k2", "shown");
+      expect(first.hadConcurrentActions).toBe(false);
+      expect(ctrl.hadAnyConcurrentActions("shown")).toBe(false);
+
+      const second = ctrl.startAction("hash#c", [], "k2", "shown");
+      expect(second.hadConcurrentActions).toBe(true);
+      expect(ctrl.hadAnyConcurrentActions("shown")).toBe(true);
+      expect(ctrl.hadAnyConcurrentActions("left")).toBe(false);
+
+      first.recordRevalidatedSegments(["seg1"]);
+      left.recordRevalidatedSegments(["seg9"]);
+      expect([...second.getRevalidatedSegments()]).toEqual(["seg1"]);
+
+      // The action of the page the user left clears only its own page.
+      left.clearConsolidation();
+      expect([...second.getRevalidatedSegments()]).toEqual(["seg1"]);
+      expect(ctrl.hadAnyConcurrentActions("shown")).toBe(true);
+
+      // A page's state is dropped once its last action settled.
+      first.complete();
+      second.complete();
+      vi.advanceTimersByTime(100);
+      expect(ctrl.hadAnyConcurrentActions("shown")).toBe(false);
+      expect(second.getRevalidatedSegments().size).toBe(0);
+      left.complete();
+      vi.advanceTimersByTime(100);
+    });
+
     it("abortAllActions clears all inflight actions and tracking", () => {
       const ctrl = createController();
       const first = ctrl.startAction("hash#a", []);
