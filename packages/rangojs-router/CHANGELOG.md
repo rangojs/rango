@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: an action's update reaches the page when an action sent before a navigation lands after it
+
+**Before.** Two server actions overlapped across a navigation: action A was
+sent from one page, a navigation committed (a link, a replace, a move inside an
+intercept), and action B was sent from the new page. When B answered first, it
+left its redraw to A, because A was still in flight. A then landed on a page
+the user had left, drew nothing and, when it called `keepClientCache()`, owed
+no refetch. B's write succeeded on the server, but the page kept its old data
+until something else redrew it. The same landing also cleared the pending
+consolidation of two actions sent from the new page, so the last of them drew
+only its own answer.
+
+**Now.** Overlapping actions are tracked per page they were sent from. An
+action sent from a page the user left no longer holds back or clears the redraw
+of actions sent from the page on screen: B draws its own answer when it lands,
+and actions of the same page still consolidate as before.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

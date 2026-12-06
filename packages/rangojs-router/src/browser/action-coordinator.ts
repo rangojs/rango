@@ -21,49 +21,50 @@ export interface ActionOutcomeInput {
   handleId: string;
   /** All in-flight action entries (snapshot from event controller) */
   inflightActions: Map<string, ActionEntry>;
-  /** Whether any concurrent actions occurred (controller-level shared flag) */
+  /** Whether actions of this action's page overlapped (shared by that page) */
   hadAnyConcurrentActions: boolean;
-  /** Segments revalidated by concurrent actions (from tracking set) */
+  /** Segments revalidated by concurrent actions of this action's page */
   revalidatedSegments: Set<string>;
-  /** window.location.pathname captured at action start */
-  actionStartPathname: string;
-  /** window.location.pathname at classification time */
-  currentPathname: string;
-  /** window.history.state?.key captured at action start */
-  actionStartLocationKey: string | undefined;
-  /** window.history.state?.key at classification time */
-  currentLocationKey: string | undefined;
+  /** The page the action was sent from (ActionEntry.page) */
+  page: string;
+  /** The page on screen at classification time, in the same form */
+  currentPage: string;
   /** Number of segments after reconciliation */
   reconciledSegmentCount: number;
   /** Number of matched segment IDs from server */
   matchedCount: number;
 }
 
+// Only actions sent from the same page take part in its consolidation. One
+// sent from a page the user left lands navigated-away and renders nothing, so
+// an action of the page on screen that skipped its render for it would never
+// be shown.
+function countOtherFetchingActions(input: ActionOutcomeInput): number {
+  let count = 0;
+  for (const [, a] of input.inflightActions) {
+    if (
+      a.phase === "fetching" &&
+      a.id !== input.handleId &&
+      a.page === input.page
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
 // Segment IDs to re-fetch when concurrent actions each revalidated different
 // parts of the tree; null when consolidation does not apply. Returns null while
-// any action is still fetching — consolidation must wait for all to land.
+// another action of the page is still fetching — consolidation must wait for
+// all of them to land.
 function computeConsolidationSegments(
   input: ActionOutcomeInput,
 ): string[] | null {
   if (!input.hadAnyConcurrentActions) return null;
   if (input.revalidatedSegments.size === 0) return null;
-
-  const stillFetchingCount = [...input.inflightActions.values()].filter(
-    (a) => a.phase === "fetching",
-  ).length;
-  if (stillFetchingCount > 0) return null;
+  if (countOtherFetchingActions(input) > 0) return null;
 
   return Array.from(input.revalidatedSegments);
-}
-
-function countOtherFetchingActions(input: ActionOutcomeInput): number {
-  let count = 0;
-  for (const [, a] of input.inflightActions) {
-    if (a.phase === "fetching" && a.id !== input.handleId) {
-      count++;
-    }
-  }
-  return count;
 }
 
 /**
@@ -75,10 +76,7 @@ function countOtherFetchingActions(input: ActionOutcomeInput): number {
 export function classifyActionOutcome(
   input: ActionOutcomeInput,
 ): ActionScenario {
-  if (
-    input.currentPathname !== input.actionStartPathname ||
-    input.currentLocationKey !== input.actionStartLocationKey
-  ) {
+  if (input.currentPage !== input.page) {
     return { type: "navigated-away" };
   }
 

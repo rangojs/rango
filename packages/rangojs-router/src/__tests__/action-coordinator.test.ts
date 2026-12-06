@@ -15,6 +15,7 @@ function makeEntry(
     phase: "fetching",
     payload: [],
     revalidatedSegments: [],
+    page: "page",
     startedAt: Date.now(),
     ...overrides,
   };
@@ -28,10 +29,8 @@ function baseInput(
     inflightActions: new Map(),
     hadAnyConcurrentActions: false,
     revalidatedSegments: new Set(),
-    actionStartPathname: "/page",
-    currentPathname: "/page",
-    actionStartLocationKey: "key1",
-    currentLocationKey: "key1",
+    page: "page",
+    currentPage: "page",
     reconciledSegmentCount: 3,
     matchedCount: 3,
     ...overrides,
@@ -43,17 +42,9 @@ describe("classifyActionOutcome", () => {
     expect(classifyActionOutcome(baseInput())).toEqual({ type: "normal" });
   });
 
-  describe("navigated-away scenario", () => {
-    it("detects a changed pathname", () => {
-      expect(
-        classifyActionOutcome(baseInput({ currentPathname: "/other" })),
-      ).toEqual({ type: "navigated-away" });
-    });
-
-    it("detects a changed history key", () => {
-      expect(
-        classifyActionOutcome(baseInput({ currentLocationKey: "key2" })),
-      ).toEqual({ type: "navigated-away" });
+  it("detects a page that is no longer on screen", () => {
+    expect(classifyActionOutcome(baseInput({ currentPage: "other" }))).toEqual({
+      type: "navigated-away",
     });
   });
 
@@ -153,8 +144,8 @@ describe("classifyActionOutcome", () => {
 
     it("first-started action triggers consolidation when it finishes last", () => {
       // Regression test: A starts alone, B overlaps, B finishes, A finishes last.
-      // hadAnyConcurrentActions is the controller-level flag (true for all handles
-      // once concurrency is detected), not the per-handle flag.
+      // hadAnyConcurrentActions is the page's flag (true for every handle of the
+      // page once concurrency is detected), not the per-handle flag.
       const actions = new Map<string, ActionEntry>();
       // A is still in-flight (streaming), B already settled and was removed
       actions.set("a-1", makeEntry({ id: "a-1", phase: "streaming" }));
@@ -163,13 +154,45 @@ describe("classifyActionOutcome", () => {
         baseInput({
           handleId: "a-1",
           inflightActions: actions,
-          hadAnyConcurrentActions: true, // controller saw concurrency
+          hadAnyConcurrentActions: true, // the page saw concurrency
           revalidatedSegments: new Set(["seg1", "seg2"]),
         }),
       );
       expect(result).toEqual({
         type: "consolidation-needed",
         segmentIds: expect.arrayContaining(["seg1", "seg2"]),
+      });
+    });
+  });
+
+  describe("actions sent from another page", () => {
+    it("do not hold back the render of an action of the page on screen", () => {
+      const actions = new Map<string, ActionEntry>();
+      actions.set("a-1", makeEntry({ id: "a-1", page: "left" }));
+      actions.set("a-2", makeEntry({ id: "a-2", phase: "streaming" }));
+
+      const result = classifyActionOutcome(
+        baseInput({ handleId: "a-2", inflightActions: actions }),
+      );
+      expect(result).toEqual({ type: "normal" });
+    });
+
+    it("do not hold back the consolidation of the page on screen", () => {
+      const actions = new Map<string, ActionEntry>();
+      actions.set("a-1", makeEntry({ id: "a-1", page: "left" }));
+      actions.set("a-2", makeEntry({ id: "a-2", phase: "streaming" }));
+
+      const result = classifyActionOutcome(
+        baseInput({
+          handleId: "a-2",
+          inflightActions: actions,
+          hadAnyConcurrentActions: true,
+          revalidatedSegments: new Set(["seg1"]),
+        }),
+      );
+      expect(result).toEqual({
+        type: "consolidation-needed",
+        segmentIds: ["seg1"],
       });
     });
   });
@@ -193,7 +216,7 @@ describe("classifyActionOutcome", () => {
   describe("priority ordering", () => {
     it("navigated-away outranks hmr-missing", () => {
       const result = classifyActionOutcome(
-        baseInput({ currentPathname: "/other", reconciledSegmentCount: 1 }),
+        baseInput({ currentPage: "other", reconciledSegmentCount: 1 }),
       );
       expect(result.type).toBe("navigated-away");
     });

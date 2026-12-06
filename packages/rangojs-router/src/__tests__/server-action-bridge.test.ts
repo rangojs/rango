@@ -1729,6 +1729,71 @@ describe("server-action-bridge follow-up", () => {
     expect(alone.fetchPartial).not.toHaveBeenCalled();
   });
 
+  it("an action of the page on screen renders its answer while a keepClientCache() action sent from a page the user left is in flight", async () => {
+    const t = setup();
+    const keep = t.act("hash#keep");
+    t.navigate("/other").commit();
+    const plain = t.act("hash#plain");
+
+    // The keep action belongs to "/", so it does not hold back the render of
+    // an action sent from "/other": that one commits its own answer.
+    await t.respond(1, saved("plain"));
+    await expect(plain).resolves.toBe("plain");
+    await t.flush();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+
+    // The keep action lands navigated away: it commits and owes nothing.
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.flush();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+    expect(t.fetchPartial).not.toHaveBeenCalled();
+  });
+
+  it("an action renders its answer on an intercept the user moved within by replace while an action sent before the move is in flight", async () => {
+    const t = setup();
+    t.show("/chat/1/review", "/chat/1");
+    const keep = t.act("hash#keep");
+    t.navigate("/chat/1/review/comment", { replace: true }).commit("/chat/1");
+    const plain = t.act("hash#plain");
+
+    await t.respond(1, saved("plain"));
+    await expect(plain).resolves.toBe("plain");
+    await t.flush();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.flush();
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
+    expect(t.fetchPartial).not.toHaveBeenCalled();
+  });
+
+  it("an action from a page the user left does not clear the consolidation two actions of the page on screen owe", async () => {
+    const t = setup();
+    const keep = t.act("hash#keep");
+    t.navigate("/other").commit();
+    const first = t.act("hash#first");
+    const second = t.act("hash#second");
+
+    await t.respond(1, saved("one"));
+    await expect(first).resolves.toBe("one");
+    await t.respond(0, saved("keep"), { "x-rango-keep-cache": "1" });
+    await expect(keep).resolves.toBe("keep");
+    await t.respond(2, saved("two"));
+    for (let i = 0; i < 5; i++) await t.flush();
+    // The consolidation repair, as when no action left its page: it holds
+    // the layout, so the route the two actions revalidated re-renders.
+    expect(t.refetches()).toEqual([
+      expect.objectContaining({
+        targetUrl: "http://localhost/other",
+        segmentIds: ["L0"],
+      }),
+    ]);
+    t.answerRefetch(0);
+    await expect(second).resolves.toBe("two");
+  });
+
   it("follows up a thrown action whose page the user left", async () => {
     const t = setup();
     const failure = new Error("out of stock");
