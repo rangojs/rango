@@ -190,6 +190,7 @@ import clientUrlsLayoutLoaderPatterns from "./urls/client-urls-layout-loader.js"
 import clientUrlsComponentUsePatterns from "./urls/client-urls-component-use.js";
 import clientUrlsLocalePatterns from "./urls/client-urls-locale.js";
 import clientUrlsCompetePatterns from "./urls/client-urls-compete.js";
+import { clientUrlsScrollPatterns } from "./urls/client-urls-scroll.js";
 import {
   keptLayoutSourceBakedPatterns,
   keptLayoutSourceLocalePatterns,
@@ -1339,6 +1340,8 @@ export const urlpatterns = urls(
       }),
       // A cached back/forward animates under transition().
       include("/", vtBackPatterns, { name: "" }),
+      // Back after a clientUrls() frame lands where the page was left.
+      include("/", clientUrlsScrollPatterns),
 
       // Shared-refetch regression scenario
       include("/", sharedRefetchPatterns, { name: "" }),

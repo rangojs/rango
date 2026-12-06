@@ -2432,6 +2432,32 @@ skipped. Pinned by `src/__tests__/popstate-cached-restore.test.tsx`,
 `src/__tests__/scroll-restoration.test.ts` and the `vt-back` e2e (both apps,
 dev and production).
 
+That restore is only as good as the position the forward navigation saved
+for the page it left. A forward navigation saves it at its commit
+(`handleNavigationStart` in `tx.commit()`), which is right while the page is
+on screen until then: a user who keeps scrolling during a 400 ms request is
+saved where they stopped. A `clientUrls()` frame breaks that: it replaces the
+page at the click, before the commit, and the browser clamps `scrollY` to the
+shorter frame, so the commit used to save the clamped value and Back landed
+near the top. So the click records the entry it leaves and the history
+generation (`leavingEntry()`, a counter `scroll-restoration.ts` moves on
+every push, replace and traversal), and `ClientUrlsRoot` reads `scrollY` in
+`getSnapshotBeforeUpdate` of the commit that swaps in the frame, before any
+DOM change, and pins it to that entry (`pinLeftScroll`). Every save of the
+pinned key uses the pin until history moves: the commit, `handleTraversalStart`
+when Back is pressed while the frame shows, and `pagehide` (which keeps it,
+for a bfcache return). A pin is refused when history moved since the click (a
+fully prefetched click commits first), and the first one stands when a frame
+replaces a frame. A frame given up with no commit (an abort, a click that
+leaves the group, `refresh()`, a redirect out of the group) scrolls the page
+back to the pin before paint (`restorePinnedScroll`). With no frame there is
+no pin; without `<Html.ScrollRestoration>` nothing is recorded, and the
+browser keeps scroll. Pinned by `src/__tests__/scroll-restoration.test.ts`,
+`src/__tests__/client-urls-frame-scroll.test.tsx`,
+`src/client-urls/__tests__/client-root.test.tsx`,
+`src/testing/__tests__/client-urls-frame-scroll.test.tsx` and the
+`client-urls-scroll` e2e (both apps, dev and production).
+
 An entry that shows an action's error boundary is restored holding only the
 ids above it, and its revalidation holds the boundary: it is the action's
 outcome, which no GET reproduces (After a Server Action, R4 and the R2

@@ -376,6 +376,12 @@ import { asyncHandlesPatterns } from "./pages/async-handles.js";
 import { handlesCommitPatterns } from "./pages/handles-commit.js";
 import { handlesOverlapPatterns } from "./pages/handles-overlap.js";
 import { vtBackPatterns } from "./pages/vt-back.js";
+import {
+  ScrollChrome,
+  ScrollServerPage,
+  clientUrlsScrollDelay,
+} from "./client-urls-scroll/urls.js";
+import clientUrlsScrollGroup from "./client-urls-scroll/group.js";
 import { actionLatestCallPatterns } from "./pages/action-latest-call.js";
 import { actionPersistsPatterns } from "./pages/action-persists.js";
 import { hookFieldsPatterns } from "./pages/hook-fields.js";
@@ -3329,6 +3335,13 @@ export const urlpatterns = urls(
         // A cached back/forward animates under transition() (mirrors the
         // router e2e app's /vt-back/*).
         include("/", vtBackPatterns, { name: "" }),
+        // Back after a clientUrls() frame lands where the page was left
+        // (mirrors the router e2e app's /client-urls-scroll/*).
+        layout(ScrollChrome, () => [
+          middleware(clientUrlsScrollDelay),
+          include("/client-urls-scroll", clientUrlsScrollGroup),
+          path("/client-urls-scroll-server", ScrollServerPage),
+        ]),
         // useAction() reports the latest call of an action called twice
         // (mirrors the router e2e app's /action-latest*).
         include("/", actionLatestCallPatterns, { name: "" }),

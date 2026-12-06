@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Component,
   createElement,
   Fragment,
   Suspense,
@@ -13,6 +14,11 @@ import {
 import { Outlet } from "../client.js";
 import { OutletProvider } from "../outlet-provider.js";
 import { useMount } from "../browser/react/use-mount.js";
+import {
+  pinLeftScroll,
+  restorePinnedScroll,
+  type LeavingEntry,
+} from "../browser/scroll-restoration.js";
 import {
   registerClientUrlGroup,
   type ClientUrlNavigationIntent,
@@ -102,6 +108,41 @@ export function ClientUrlsInterceptLoading({
   interceptIndex: number;
 }): ReactNode {
   return findIntercept(definition, interceptIndex).loading ?? null;
+}
+
+interface FrameScrollPinProps {
+  readonly framed: boolean;
+  readonly leaving: LeavingEntry | null;
+  readonly children: ReactNode;
+}
+
+/**
+ * Reads the left entry's scroll in the commit that replaces the committed
+ * route with an optimistic frame. getSnapshotBeforeUpdate runs before any DOM
+ * change of that commit, so before the browser clamps scrollY to the shorter
+ * frame; the commit's own save would read the clamped value. A frame given up
+ * with no commit (an abort, a navigation that left the group) brings the left
+ * entry back: it returns to the pinned position. After a canonical commit
+ * history has moved and the pin is gone, so nothing scrolls here.
+ * Rendered in every render of ClientUrlsRoot, so it never remounts its tree.
+ */
+class FrameScrollPin extends Component<FrameScrollPinProps> {
+  getSnapshotBeforeUpdate(prev: FrameScrollPinProps): number | null {
+    return !prev.framed && this.props.framed ? window.scrollY : null;
+  }
+
+  componentDidUpdate(
+    prev: FrameScrollPinProps,
+    _state: unknown,
+    leftY: number | null,
+  ): void {
+    if (leftY !== null) pinLeftScroll(this.props.leaving, leftY);
+    else if (prev.framed && !this.props.framed) restorePinnedScroll();
+  }
+
+  render(): ReactNode {
+    return this.props.children;
+  }
 }
 
 export function ClientUrlsRoot({
@@ -213,14 +254,18 @@ export function ClientUrlsRoot({
     });
   }
 
-  return createElement(OutletProvider, {
-    content: null,
-    loaderStreams,
-    pending,
-    children: createElement(OptimisticLocationContext.Provider, {
-      // The intent carries every OptimisticLocation field.
-      value: optimisticRoute ? presented : null,
-      children: content,
+  return createElement(FrameScrollPin, {
+    framed: optimisticRoute !== null,
+    leaving: presented?.leaving ?? null,
+    children: createElement(OutletProvider, {
+      content: null,
+      loaderStreams,
+      pending,
+      children: createElement(OptimisticLocationContext.Provider, {
+        // The intent carries every OptimisticLocation field.
+        value: optimisticRoute ? presented : null,
+        children: content,
+      }),
     }),
   });
 }

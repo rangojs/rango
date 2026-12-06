@@ -795,6 +795,13 @@ clicks to the target waiting.
   navigation passed; from the commit on it is the entry's copy (a structured
   clone), so an object-valued slot is a new, equal object at that point.
   Do not key an effect on its identity across the two.
+- **Back returns to where the page was left.** The frame replaces a long
+  page before the server answers, and the browser shortens the scroll to
+  fit it; with `<Html.ScrollRestoration>` mounted, the router keeps the
+  position the page had just before the frame, so Back lands there, and a
+  frame given up with no commit (a click elsewhere, `refresh()`) shows the
+  page where it was. Without `<Html.ScrollRestoration>` the browser keeps
+  scroll and records the shortened position.
 - **Editing the module in dev:** projections refresh via HMR discovery; if a
   route-shape edit ever serves stale routes, restart dev — and if you are
   developing the router itself, rebuild the router dist before `pnpm dev`

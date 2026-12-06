@@ -41,6 +41,12 @@ Decisions taken with the maintainer (2026-09-12):
   is incoherent. The values come from the local trie match, are scoped to the
   optimistic branch by a context provider, and are discarded with the branch
   on redirect or error, so nothing leaks into app state.
+- The page left keeps its scroll position. The frame is shorter, so the
+  browser clamps `scrollY` before the commit saves the page's position;
+  `ClientUrlsRoot` reads it the instant before the frame replaces the page
+  and every save of that history entry uses it until history moves. A frame
+  discarded with no commit puts the page back at that position
+  (execution-model.md, "Back and Forward from the history cache").
 
 ## What the browser shows, before and after
 
