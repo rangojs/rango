@@ -1635,6 +1635,148 @@ describe("partial-update", () => {
       // Should render but NOT call onUpdate because history key changed
       expect(onUpdate).not.toHaveBeenCalled();
     });
+
+    /**
+     * A background commit lands only on the history entry it started on. A
+     * shallow move during its request (a new store key, the same segments,
+     * nothing aborted) makes it commit nothing: no store write, no location
+     * (tx.commit), no tree.
+     */
+    describe("a background commit whose entry the user left", () => {
+      const onScreen = [seg("L0", { type: "layout" }), seg("L0R0")];
+      const answers = {
+        partial: {
+          isPartial: true,
+          segments: [seg("L0R0", { component: "fresh" })],
+          matched: ["L0", "L0R0"],
+          diff: ["L0R0"],
+        },
+        "no change": {
+          isPartial: true,
+          segments: [],
+          matched: ["L0", "L0R0"],
+          diff: [],
+        },
+        full: { isPartial: false, segments: onScreen },
+      };
+      const modes = [
+        { type: "action" },
+        { type: "stale-revalidation" },
+      ] as const;
+
+      async function run(
+        mode: (typeof modes)[number],
+        answer: keyof typeof answers,
+        move: boolean,
+      ) {
+        const store = makeNavigationStore({
+          url: "/p2",
+          initialSegments: onScreen,
+        });
+        store.cacheSegmentsForHistory("/p2", onScreen);
+        const { client } = createMockClient({ metadata: answers[answer] });
+        const fetchPartial = client.fetchPartial;
+        client.fetchPartial = vi.fn(async () => {
+          if (move) {
+            store.cacheSegmentsForHistory("/p2?step=2", onScreen);
+            store.setHistoryKey("/p2?step=2");
+          }
+          return fetchPartial();
+        });
+        const onUpdate = vi.fn();
+        const tx = createMockTx();
+        const updater = createPartialUpdater({
+          eventController: makeEventController({ url: "/p2" }),
+          getVersion: () => undefined,
+          store,
+          client: client as any,
+          onUpdate,
+          renderSegments: vi.fn(async () => "tree"),
+        });
+        await expect(
+          updater("http://localhost/p2", ["L0", "L0R0"], false, undefined, tx, {
+            ...mode,
+          }),
+        ).resolves.toBeUndefined();
+        return { tx, onUpdate, store };
+      }
+
+      it.each(
+        modes.flatMap((mode) =>
+          Object.keys(answers).map(
+            (answer) => [mode.type, answer as keyof typeof answers] as const,
+          ),
+        ),
+      )("%s, %s answer: commits nothing", async (type, answer) => {
+        const { tx, onUpdate, store } = await run({ type }, answer, true);
+        expect(tx.commit).not.toHaveBeenCalled();
+        expect(onUpdate).not.toHaveBeenCalled();
+        expect(store.getHistoryKey()).toBe("/p2?step=2");
+      });
+
+      it.each(
+        modes.flatMap((mode) =>
+          Object.keys(answers).map(
+            (answer) => [mode.type, answer as keyof typeof answers] as const,
+          ),
+        ),
+      )(
+        "%s, %s answer: commits as before while its entry is on screen",
+        async (type, answer) => {
+          const { tx } = await run({ type }, answer, false);
+          expect(tx.commit).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it("a stale revalidation whose answer misses segments: the user's move drops it, its whole retry included", async () => {
+        const store = makeNavigationStore({
+          url: "/p2",
+          initialSegments: onScreen,
+        });
+        store.cacheSegmentsForHistory("/p2", onScreen);
+        const answered = [
+          // Names a segment the client does not hold: refetched whole.
+          {
+            isPartial: true,
+            segments: [seg("L0R0")],
+            matched: ["L0", "L0R0", "L0R1"],
+            diff: ["L0R0"],
+          },
+          { isPartial: false, segments: onScreen },
+        ];
+        const fetchPartial = vi.fn(async () => {
+          if (fetchPartial.mock.calls.length === 1) {
+            store.cacheSegmentsForHistory("/p2?step=2", onScreen);
+            store.setHistoryKey("/p2?step=2");
+          }
+          return {
+            payload: { metadata: answered[fetchPartial.mock.calls.length - 1] },
+            streamComplete: Promise.resolve(),
+          };
+        });
+        const tx = createMockTx();
+        const onUpdate = vi.fn();
+        const updater = createPartialUpdater({
+          eventController: makeEventController({ url: "/p2" }),
+          getVersion: () => undefined,
+          store,
+          client: { fetchPartial } as any,
+          onUpdate,
+          renderSegments: vi.fn(async () => "tree"),
+        });
+        await updater(
+          "http://localhost/p2",
+          ["L0", "L0R0"],
+          false,
+          undefined,
+          tx,
+          { type: "stale-revalidation" },
+        );
+        expect(tx.commit).not.toHaveBeenCalled();
+        expect(onUpdate).not.toHaveBeenCalled();
+        expect(store.getHistoryKey()).toBe("/p2?step=2");
+      });
+    });
   });
 
   describe("full update fallback", () => {
@@ -1723,21 +1865,16 @@ describe("partial-update", () => {
      */
     it("skips full-update UI commit for stale revalidation when history key changed", async () => {
       const store = makeNavigationStore({ initialHistoryKey: "/page1" });
-      const getHistoryKey = vi.spyOn(store, "getHistoryKey");
-      // Key matches when captured at start, then changes (user navigated away)
-      // by the time the post-stream guard re-reads it.
-      let callCount = 0;
-      getHistoryKey.mockImplementation(() => {
-        callCount++;
-        return callCount <= 1 ? "/page1" : "/page2";
-      });
 
-      const { client } = createMockClient({
-        metadata: {
-          isPartial: false,
-          segments: [seg("R0")],
+      const { client, resolveStream } = createMockClient(
+        {
+          metadata: {
+            isPartial: false,
+            segments: [seg("R0")],
+          },
         },
-      });
+        { hangStream: true },
+      );
 
       const onUpdate = vi.fn();
       const renderSegments = vi.fn(async () => "full-tree");
@@ -1752,9 +1889,19 @@ describe("partial-update", () => {
         renderSegments,
       });
 
-      await updater("http://localhost/page1", [], false, undefined, tx, {
-        type: "stale-revalidation",
-      });
+      const update = updater(
+        "http://localhost/page1",
+        [],
+        false,
+        undefined,
+        tx,
+        { type: "stale-revalidation" },
+      );
+      // Committed to the cache; the stream still drains. The user leaves.
+      await vi.waitFor(() => expect(tx.commit).toHaveBeenCalled());
+      store.setHistoryKey("/page2");
+      resolveStream();
+      await update;
 
       // Renders, but onUpdate must NOT fire because the history key changed.
       expect(renderSegments).toHaveBeenCalled();

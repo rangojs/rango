@@ -591,6 +591,10 @@ A few details:
   response already re-ran that page's loaders.
 - The revalidation waits for a navigation the user started and never cancels
   it. Several actions in flight share one revalidation.
+- If the user moves while it is in flight (a link, Back, or a
+  `navigate(..., { revalidate: false })` that only changes the search), it
+  draws nothing and runs again for the page then on screen, so
+  `usePathname()` and `useSearchParams()` keep matching the address bar.
 - A `redirect()` from the action replaces it: the redirect target renders
   fresh.
 - If an `intercept()` is on screen, the revalidation runs for it, from the

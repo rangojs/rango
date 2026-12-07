@@ -5,6 +5,7 @@ import { renderSegments } from "../segment-system";
 import { LoaderStore } from "../loader-store";
 import { Defer } from "../browser/defer";
 import { __resetActionFence } from "../browser/action-fence";
+import { generateHistoryKey } from "../browser/navigation-store";
 import type { ResolvedSegment } from "../browser/types";
 
 function createMockStore() {
@@ -1621,6 +1622,10 @@ describe("server-action-bridge follow-up", () => {
     const back = (pathname: string, source: string | null = null) => {
       eventController.abortNavigation();
       show(pathname, source, true);
+      eventController.setLocation(
+        new URL(`http://localhost${pathname}`),
+        source,
+      );
     };
     /**
      * Answer refetch `index` with `metadata`, by default the page as it is;
@@ -1634,6 +1639,30 @@ describe("server-action-bridge follow-up", () => {
         payload: { metadata },
         streamComplete: Promise.resolve(),
       });
+    /**
+     * navigate(search, { revalidate: false }): the same pathname, a new
+     * search and history key, the cached array shared, the controller's
+     * location moved, no request (navigation-bridge.ts shallow branch).
+     */
+    const shallow = (search: string) => {
+      const shared = cache.get(historyKey)!;
+      const href = `http://localhost${window.location.pathname}${search}`;
+      const key = generateHistoryKey(href, {
+        intercept: interceptSource !== null,
+        interceptSource: interceptSource ?? undefined,
+      });
+      Object.assign(window.location, { href });
+      window.history.state.key = key;
+      store.setHistoryKey(key);
+      cache.set(key, { segments: shared.segments, stale: shared.stale });
+      eventController.setLocation(new URL(href), interceptSource);
+    };
+    /** The address bar, the store's entry and what the URL hooks read agree. */
+    const onScreen = () => ({
+      address: window.location.href,
+      key: historyKey,
+      hooks: eventController.getState().location.href,
+    });
     const refetches = () =>
       fetchPartial.mock.calls.map((args) => {
         const [request] = args as unknown as [
@@ -1654,6 +1683,8 @@ describe("server-action-bridge follow-up", () => {
       act,
       respond,
       show,
+      shallow,
+      onScreen,
       navigate,
       back,
       flush,
@@ -2183,6 +2214,151 @@ describe("server-action-bridge follow-up", () => {
     expect(t.followUps()).toEqual(["http://localhost/p"]);
   });
 
+  it("a keepClientCache() action that lands last owes a sibling's consolidation that a link left", async () => {
+    const t = setup();
+    const plain = t.act("hash#plain");
+    const keep = t.act("hash#keep");
+    await t.respond(0, saved("plain"));
+    await expect(plain).resolves.toBe("plain");
+    await t.respond(1, saved("keep"), { "x-rango-keep-cache": "1" });
+    while (t.fetchPartial.mock.calls.length === 0) await t.flush();
+
+    // The link supersedes the repair; its late answer commits nothing.
+    const click = t.navigate("/p");
+    t.answerRefetch(0);
+    await expect(keep).resolves.toBe("keep");
+    await t.flush();
+    expect(t.onUpdate).not.toHaveBeenCalled();
+    expect(t.followUps()).toEqual([]);
+
+    click.commit();
+    await t.flush();
+    expect(t.followUps()).toEqual(["http://localhost/p"]);
+  });
+
+  /**
+   * R6 for a move that sends no request: a background refetch commits only
+   * onto the history entry it started on. A shallow move during it leaves it,
+   * and it runs again for the entry then on screen.
+   */
+  describe("a shallow move while it is in flight", () => {
+    /** A follow-up for /p2 in flight: an action landed after a link to it. */
+    async function followUpInFlight() {
+      const t = setup();
+      const call = t.act();
+      t.navigate("/p2").commit();
+      await t.respond(0, saved());
+      await expect(call).resolves.toBe("saved");
+      await t.flush();
+      expect(t.followUps()).toEqual(["http://localhost/p2"]);
+      return t;
+    }
+    const at = (path: string) => ({
+      address: `http://localhost${path}`,
+      key: path,
+      hooks: `http://localhost${path}`,
+    });
+
+    it("its answer commits nothing, and it runs again for the entry the move made", async () => {
+      const t = await followUpInFlight();
+      t.shallow("?step=2");
+      t.answerRefetch(0);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      expect(t.store.setCurrentUrl).not.toHaveBeenCalled();
+      expect(t.onScreen()).toEqual(at("/p2?step=2"));
+      expect(t.followUps()).toEqual([
+        "http://localhost/p2",
+        "http://localhost/p2?step=2",
+      ]);
+
+      t.answerRefetch(1);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledTimes(1);
+      expect(t.store.setCurrentUrl).toHaveBeenLastCalledWith(
+        "http://localhost/p2?step=2",
+      );
+      expect(t.onScreen()).toEqual(at("/p2?step=2"));
+      await t.flush();
+      expect(t.fetchPartial).toHaveBeenCalledTimes(2);
+    });
+
+    it("two moves: it runs again once, for the last entry", async () => {
+      const t = await followUpInFlight();
+      t.shallow("?step=2");
+      t.shallow("?step=3");
+      t.answerRefetch(0);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      expect(t.onScreen()).toEqual(at("/p2?step=3"));
+      expect(t.followUps()).toEqual([
+        "http://localhost/p2",
+        "http://localhost/p2?step=3",
+      ]);
+
+      t.answerRefetch(1);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledTimes(1);
+      expect(t.onScreen()).toEqual(at("/p2?step=3"));
+      await t.flush();
+      expect(t.fetchPartial).toHaveBeenCalledTimes(2);
+    });
+
+    it("a move and Back to the entry it started on: Back leaves it, and it runs again for that entry", async () => {
+      const t = await followUpInFlight();
+      t.shallow("?step=2");
+      t.back("/p2");
+      t.answerRefetch(0);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      expect(t.onScreen()).toEqual(at("/p2"));
+      expect(t.followUps()).toEqual([
+        "http://localhost/p2",
+        "http://localhost/p2",
+      ]);
+
+      t.answerRefetch(1);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledTimes(1);
+      expect(t.onScreen()).toEqual(at("/p2"));
+    });
+
+    it("a consolidation repair the move leaves is owed at the batch's end, a keepClientCache() action's included", async () => {
+      const t = setup();
+      const plain = t.act("hash#plain");
+      const keep = t.act("hash#keep");
+      // The plain action lands first and renders nothing: the keep action,
+      // last to land, consolidates.
+      await t.respond(0, saved("plain"));
+      await expect(plain).resolves.toBe("plain");
+      await t.respond(1, saved("keep"), { "x-rango-keep-cache": "1" });
+      while (t.fetchPartial.mock.calls.length === 0) await t.flush();
+      expect(t.refetches()).toEqual([
+        expect.objectContaining({ segmentIds: ["L0"] }),
+      ]);
+
+      t.shallow("?step=2");
+      t.answerRefetch(0);
+      await expect(keep).resolves.toBe("keep");
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      expect(t.onScreen()).toEqual(at("/?step=2"));
+      expect(t.followUps()).toEqual(["http://localhost/?step=2"]);
+
+      t.answerRefetch(1);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledTimes(1);
+      expect(t.onScreen()).toEqual(at("/?step=2"));
+    });
+  });
+
   /**
    * R4 over an open intercept: the follow-up names the intercept's source
    * and holds nothing, so the server renders the layouts and the slot whole;
@@ -2233,22 +2409,6 @@ describe("server-action-bridge follow-up", () => {
           });
         }
       };
-      /**
-       * navigate(search, { revalidate: false }): the same pathname, a new
-       * search and history key, the cached array shared, no request
-       * (navigation-bridge.ts shallow branch).
-       */
-      const shallow = (search: string) => {
-        const { pathname } = window.location;
-        const shared = t.cache.get(t.store.getHistoryKey())!;
-        const key = `${pathname}${search}`;
-        Object.assign(window.location, {
-          href: `http://localhost${key}`,
-        });
-        window.history.state.key = key;
-        t.store.setHistoryKey(key);
-        t.cache.set(key, { segments: shared.segments, stale: shared.stale });
-      };
       /** The tree and the slot of the last render. */
       const rendered = () => {
         const [tree, options] = t.renderTree.mock.calls.at(-1)!;
@@ -2260,7 +2420,7 @@ describe("server-action-bridge follow-up", () => {
           underneath: tree.find((s) => s.id === "R0"),
         };
       };
-      return { ...t, open, shallow, rendered };
+      return { ...t, open, rendered };
     }
 
     it("a shallow move inside the intercept: follows it up from its source, holding nothing; the commit keeps the page underneath and the intercept's entry", async () => {
@@ -2306,6 +2466,44 @@ describe("server-action-bridge follow-up", () => {
       // One follow-up: nothing is owed again.
       await t.flush();
       expect(t.fetchPartial).toHaveBeenCalledTimes(1);
+    });
+
+    it("a shallow move inside the intercept while its follow-up is in flight: the answer commits nothing, and it runs again from the source for the entry the move made", async () => {
+      const t = interceptSetup();
+      t.open("/chat/1/review");
+      const call = t.act();
+      t.shallow("?step=2");
+      await t.respond(0, saved());
+      await expect(call).resolves.toBe("saved");
+      await t.flush();
+      t.shallow("?step=3");
+      t.answerRefetch(0, interceptAnswer);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      expect(t.onScreen()).toEqual({
+        address: "http://localhost/chat/1/review?step=3",
+        key: "/chat/1/review?step=3:intercept:/chat/1",
+        hooks: "http://localhost/chat/1/review?step=3",
+      });
+      expect(t.refetches()).toEqual([
+        followUpOf("http://localhost/chat/1/review?step=2"),
+        followUpOf("http://localhost/chat/1/review?step=3"),
+      ]);
+
+      t.answerRefetch(1, interceptAnswer);
+      await t.flush();
+      await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledTimes(1);
+      expect(t.rendered().underneath).toBe(route);
+      expect(t.onScreen()).toEqual({
+        address: "http://localhost/chat/1/review?step=3",
+        key: "/chat/1/review?step=3:intercept:/chat/1",
+        hooks: "http://localhost/chat/1/review?step=3",
+      });
+      expect(t.store.setInterceptSourceUrl).not.toHaveBeenCalled();
+      await t.flush();
+      expect(t.fetchPartial).toHaveBeenCalledTimes(2);
     });
 
     it("an intercept that opened during the flight is followed up from its source", async () => {
@@ -2413,7 +2611,7 @@ describe("server-action-bridge follow-up", () => {
       expect(t.renderTree).not.toHaveBeenCalled();
       expect(t.store.setSegmentIds).not.toHaveBeenCalled();
       expect(t.store.setHistoryKey).toHaveBeenLastCalledWith(
-        "/chat/1/review?step=2",
+        "/chat/1/review?step=2:intercept:/chat/1",
       );
       expect(t.fetchPartial).toHaveBeenCalledTimes(1);
     });
