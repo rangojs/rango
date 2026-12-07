@@ -610,7 +610,7 @@ export function createPartialUpdater(
     // URL and key, and the location the URL hooks read, back to the entry the
     // user left (a refresh also writes that URL over the moved entry's). Read
     // right before each commit; the caller tells this drop from the others by
-    // the same key (server-action-bridge.ts refetchRoute `left`,
+    // the same key (server-action-bridge.ts refetchRoute `moved`,
     // navigation-bridge.ts refresh).
     const leftItsEntry = (): boolean => {
       if (

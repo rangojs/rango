@@ -2515,9 +2515,8 @@ change (see Contract Change Process).
   committed and is only streaming or filling owes nothing: the action's own
   response re-rendered its page, so a user who stayed gets no extra request.
   A repair refetch (`hmr-missing`, `consolidation-needed`) that cannot start
-  because a user navigation is still open (R4), or that is left before its
-  commit (superseded, or its entry left: R6), is owed at the batch's end
-  instead, whenever an action of the batch wrote: a `keepClientCache()`
+  because a user navigation is still open (R4), or whose history entry the
+  user left before its commit (R6), is owed at the batch's end instead, whenever an action of the batch wrote: a `keepClientCache()`
   action that lands last still discharges a directive-free sibling's
   consolidation, and a lone `keepClientCache()` action owes nothing.
   Consolidation is scoped to the page an action was sent from, its pathname
@@ -2599,7 +2598,7 @@ change (see Contract Change Process).
   compares the store's history key at its start with the key at its commit
   (`fetchPartialUpdate` in `browser/partial-update.ts`); on a mismatch it
   commits nothing (no store write, no location, no tree) and counts as left
-  (`left` from `refetchRoute` in `browser/server-action-bridge.ts`).
+  (`moved` from `refetchRoute` in `browser/server-action-bridge.ts`).
   Committed, it would set the store's URL and history key and the URL hooks
   back to the entry the user left while the address bar shows the new one.
   An action that starts before it commits aborts it, because its request may
