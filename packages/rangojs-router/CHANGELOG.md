@@ -41,6 +41,28 @@ given up with no commit (a click to a server route while it shows,
 - Only with `<Html.ScrollRestoration>` mounted; without it the browser keeps
   scroll, as before.
 
+### Fixed: an action's write shows in an open intercept the user moved within while it ran ([#1471](https://github.com/rangojs/rango/pull/1471))
+
+**Before.** A server action was sent from an open `intercept()` (a review
+sheet over a chat, say), and while it ran the user moved to another page of
+the same intercept: a shallow `navigate(..., { revalidate: false })`, a link,
+or Back and Forward between its entries. The same held when the intercept
+opened while the action ran. The action landed on a page the user had left,
+so it drew nothing, and the refetch it owed that page was dropped because an
+intercept was on screen. The intercept kept showing data from before the write
+until something else redrew it. Outside an intercept, the same order refetched
+the page.
+
+**Now.** The action refetches the intercept on screen once it lands, from the
+page the intercept was opened over. The intercept and the layouts around it
+re-run every loader and show the write; the page underneath stays as it was,
+the same nodes, until the intercept closes, and Back revalidates it.
+`useNavigation()` stays `idle`, and `useInterceptSource()` keeps reporting the
+same source. Two cases still refetch nothing: an intercept that shows an
+action's `errorBoundary()`, which stays on screen, and an intercept whose
+`when` no longer selects it, which is never replaced by the full page while
+the user is on it.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

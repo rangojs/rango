@@ -792,6 +792,20 @@ export function createPartialUpdater(
 
     if (redirected(payload.metadata)) return;
 
+    // An action-lane refetch from an intercept's source (the follow-up, a
+    // repair) re-renders the intercept on screen. An answer that is not an
+    // intercept (its `when` no longer selects it) would commit the full page
+    // under the entry's intercept key while the user is on the intercept:
+    // nothing commits, and the refetch is not left, so nothing is owed again.
+    if (
+      mode.type === "action" &&
+      interceptSourceUrl &&
+      !hasActiveInterceptSlots(payload.metadata?.slots)
+    ) {
+      debugLog("[Browser] Action refetch: answer is not an intercept; dropped");
+      return;
+    }
+
     if (payload.metadata?.isPartial) {
       // Held nothing, answered as an intercept: the page it lands over stays
       // under the slot, in `matched` for every reader below (the commit's

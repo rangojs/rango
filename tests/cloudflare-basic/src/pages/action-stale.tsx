@@ -8,6 +8,7 @@ import {
   ActionStaleCountLoader,
   ActionStaleFillLoader,
   ActionStaleItemLoader,
+  ActionStalePdpStaleLoader,
   ActionStalePlainLoader,
 } from "./action-stale.defs.js";
 import {
@@ -16,6 +17,8 @@ import {
   ActionStaleBareAdd,
   ActionStaleCount,
   ActionStaleFillValue,
+  ActionStaleModalControls,
+  ActionStalePdpStaleValue,
 } from "./action-stale.client.js";
 import { actionStaleState, wait } from "./action-stale.store.js";
 
@@ -55,6 +58,7 @@ const ActionStalePdp: Handler = (ctx) => {
   return (
     <div data-testid="as-pdp">
       <ActionStaleAddressValue />
+      <ActionStalePdpStaleValue />
       <Link to="/action-stale/other" prefetch="none" data-testid="as-to-other">
         Other
       </Link>
@@ -410,6 +414,12 @@ export const actionStalePatterns = urls(
             currentUrl.href === nextUrl.href ? undefined : false,
           ),
         ]),
+        loader(ActionStalePdpStaleLoader, () => [
+          revalidate(
+            ({ stale, defaultShouldRevalidate }) =>
+              stale || defaultShouldRevalidate,
+          ),
+        ]),
       ]),
       path("/action-stale/other", ActionStaleOther),
       path("/action-stale/slow", ActionStaleSlow),
@@ -438,7 +448,9 @@ export const actionStalePatterns = urls(
       path("/action-stale/cached/b", ActionStaleCached, () => [
         middleware(cacheForAMinute),
       ]),
-      // Opened from the product page, the item is a modal over it.
+      // Opened from the product page, the item is a modal over it. Its
+      // controls move inside it: a shallow replace and a link to another
+      // search, which stays in the intercept.
       intercept(
         "@modal",
         ".item",
@@ -447,6 +459,14 @@ export const actionStalePatterns = urls(
           return (
             <div data-testid="as-modal">
               <p data-testid="as-item">{`item:${cart}`}</p>
+              <ActionStaleModalControls />
+              <Link
+                to="/action-stale/item?step=link"
+                prefetch="none"
+                data-testid="as-modal-to-step"
+              >
+                Next step, a link
+              </Link>
             </div>
           );
         },
