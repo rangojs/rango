@@ -515,6 +515,10 @@ export function runActionFollowUpTests(
     await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
     await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
     await expectKept(page, "as-pdp");
+    await expect(
+      page.getByTestId("as-pdp-stale"),
+      "the page underneath keeps what its own loader read",
+    ).toHaveText("pdp:0");
     await expect(page.getByTestId("as-modal-source")).toHaveText(
       "/action-stale/pdp",
     );
@@ -524,10 +528,12 @@ export function runActionFollowUpTests(
     ).toEqual(["/action-stale/item"]);
 
     // Closing the intercept restores the entry the action marked stale: its
-    // revalidation re-runs the cart loader, which revalidates when stale.
+    // revalidation re-runs the page's own loader, which revalidates when
+    // stale. The layout's cart already shows the write from the follow-up, so
+    // only this loader proves the revalidation.
     await back(page);
     await expect(page.getByTestId("as-modal")).toHaveCount(0);
-    await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
+    await expect(page.getByTestId("as-pdp-stale")).toHaveText("pdp:1");
     await expect(page.getByTestId("as-pdp")).toBeVisible();
   });
 
@@ -542,6 +548,8 @@ export function runActionFollowUpTests(
       "/action-stale/pdp",
     );
     await markKept(page, "as-pdp", "as-modal");
+    // Before the action and the move: it sees the whole follow-up.
+    await recordNavigationStates(page, "as-modal");
 
     // The action, sent from the intercept, writes 800 ms in. The shallow
     // move replaces the entry with no request during its flight.
@@ -555,7 +563,6 @@ export function runActionFollowUpTests(
     ).toHaveLength(1);
 
     await waitForSettled(page);
-    await recordNavigationStates(page, "as-modal");
     await expect(page.getByTestId("as-item")).toHaveText("item:1");
     await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
     await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");

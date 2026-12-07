@@ -223,8 +223,9 @@ runs on the server too (`/client-urls`).
 
 The page under an intercept does not re-render while the intercept is on
 screen. An action that settles after the intercept opened (one sent from the
-page underneath just before the user opened it) runs no background
-revalidation. The page underneath keeps its data until the user leaves the
+page underneath just before the user opened it) is followed up by a background
+refetch of the intercept from its source: the layouts and the intercept show
+the write. The page underneath keeps its data until the user leaves the
 intercept. Leaving it with Back revalidates that page as stale (the
 action marked the history cache stale): loaders that opt in with
 `revalidate(({ stale }) => stale)` re-run. Going Back or Forward out of the

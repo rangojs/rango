@@ -8,6 +8,7 @@ import {
   ActionStaleCountLoader,
   ActionStaleFillLoader,
   ActionStaleItemLoader,
+  ActionStalePdpStaleLoader,
   ActionStalePlainLoader,
 } from "./action-stale.defs.js";
 import {
@@ -17,6 +18,7 @@ import {
   ActionStaleCount,
   ActionStaleFillValue,
   ActionStaleModalControls,
+  ActionStalePdpStaleValue,
 } from "./action-stale.client.js";
 import { actionStaleState, wait } from "./action-stale.store.js";
 
@@ -56,6 +58,7 @@ const ActionStalePdp: Handler = (ctx) => {
   return (
     <div data-testid="as-pdp">
       <ActionStaleAddressValue />
+      <ActionStalePdpStaleValue />
       <Link to="/action-stale/other" prefetch="none" data-testid="as-to-other">
         Other
       </Link>
@@ -409,6 +412,12 @@ export const actionStalePatterns = urls(
         loader(ActionStaleAddressLoader, () => [
           revalidate(({ currentUrl, nextUrl }) =>
             currentUrl.href === nextUrl.href ? undefined : false,
+          ),
+        ]),
+        loader(ActionStalePdpStaleLoader, () => [
+          revalidate(
+            ({ stale, defaultShouldRevalidate }) =>
+              stale || defaultShouldRevalidate,
           ),
         ]),
       ]),

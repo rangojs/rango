@@ -14,6 +14,7 @@ import {
   ActionStaleCartLoader,
   ActionStaleCountLoader,
   ActionStaleFillLoader,
+  ActionStalePdpStaleLoader,
   ActionStalePlainLoader,
 } from "./action-stale.defs.js";
 import {
@@ -125,6 +126,12 @@ export function ActionStaleCount() {
 export function ActionStaleAddressValue() {
   const { data } = useLoader(ActionStaleAddressLoader);
   return <p data-testid="as-cart-address">{`address:${data}`}</p>;
+}
+
+// The product page's own loader, revalidated only when its entry is stale.
+export function ActionStalePdpStaleValue() {
+  const { data } = useLoader(ActionStalePdpStaleLoader);
+  return <p data-testid="as-pdp-stale">{`pdp:${data}`}</p>;
 }
 
 export function ActionStaleFillValue() {

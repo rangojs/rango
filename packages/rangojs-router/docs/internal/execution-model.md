@@ -2561,9 +2561,11 @@ change (see Contract Change Process).
   revalidation (R1 marked its entry stale), which takes an action's defaults
   ("Revalidation Contract" below), so its loaders show the write. A link to
   it sends none. Two cases drop the debt. The first is an action error
-  boundary the intercept shows: the follow-up names no boundary on an
-  intercept entry, as Back's revalidation does not, and a whole render would
-  take the error off screen one round trip after it appeared. The second is
+  boundary among the intercept's own segments: the follow-up names no
+  boundary on an intercept entry, as Back's revalidation does not, and a
+  whole render would take the error off screen one round trip after it
+  appeared. A boundary of the page underneath does not drop it: the answer
+  keeps that page, so its error stays on screen. The second is
   an answer that is not an intercept (its `when` no longer selects it): an
   action-lane refetch from an intercept's source commits only an intercept
   answer, so the view never turns into the full page while the user is on it.
