@@ -548,7 +548,9 @@ export function runActionFollowUpTests(
       "/action-stale/pdp",
     );
     await markKept(page, "as-pdp", "as-modal");
-    // Before the action and the move: it sees the whole follow-up.
+    // Before the action and the move, so it sees the whole follow-up. The
+    // move's own transition stays pending while the action's runs, so the
+    // record opens with the move's loading and idle.
     await recordNavigationStates(page, "as-modal");
 
     // The action, sent from the intercept, writes 800 ms in. The shallow
@@ -573,10 +575,15 @@ export function runActionFollowUpTests(
       "/action-stale/pdp",
     );
     await expect(page.getByTestId("as-navigation")).toHaveText("idle");
+    const seen = await readNavigationStates(page);
     expect(
-      await readNavigationStates(page),
+      seen.slice(seen.findIndex(({ state }) => state === "idle") + 1),
       "useNavigation() stays idle through the follow-up",
     ).toEqual([]);
+    expect(
+      seen.every(({ shown }) => shown),
+      "the intercept stays on screen throughout",
+    ).toBe(true);
     const [followUp] = followUps(sent);
     expect(followUp?.path, "the follow-up refetches the intercept").toBe(
       "/action-stale/item",
