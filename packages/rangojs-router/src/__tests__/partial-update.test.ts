@@ -1667,7 +1667,7 @@ describe("partial-update", () => {
       async function run(
         mode: (typeof modes)[number],
         answer: keyof typeof answers,
-        move: boolean,
+        move: boolean | "render",
       ) {
         const store = makeNavigationStore({
           url: "/p2",
@@ -1676,11 +1676,12 @@ describe("partial-update", () => {
         store.cacheSegmentsForHistory("/p2", onScreen);
         const { client } = createMockClient({ metadata: answers[answer] });
         const fetchPartial = client.fetchPartial;
+        const shallowMove = () => {
+          store.cacheSegmentsForHistory("/p2?step=2", onScreen);
+          store.setHistoryKey("/p2?step=2");
+        };
         client.fetchPartial = vi.fn(async () => {
-          if (move) {
-            store.cacheSegmentsForHistory("/p2?step=2", onScreen);
-            store.setHistoryKey("/p2?step=2");
-          }
+          if (move === true) shallowMove();
           return fetchPartial();
         });
         const onUpdate = vi.fn();
@@ -1691,7 +1692,11 @@ describe("partial-update", () => {
           store,
           client: client as any,
           onUpdate,
-          renderSegments: vi.fn(async () => "tree"),
+          // The move lands after the answer arrived, while it is rendered.
+          renderSegments: vi.fn(async () => {
+            if (move === "render") shallowMove();
+            return "tree";
+          }),
         });
         await expect(
           updater("http://localhost/p2", ["L0", "L0R0"], false, undefined, tx, {
@@ -1713,6 +1718,22 @@ describe("partial-update", () => {
         expect(onUpdate).not.toHaveBeenCalled();
         expect(store.getHistoryKey()).toBe("/p2?step=2");
       });
+
+      it.each(
+        modes.flatMap((mode) =>
+          (["partial", "full"] as const).map(
+            (answer) => [mode.type, answer] as const,
+          ),
+        ),
+      )(
+        "%s, %s answer: a move during its render commits nothing",
+        async (type, answer) => {
+          const { tx, onUpdate, store } = await run({ type }, answer, "render");
+          expect(tx.commit).not.toHaveBeenCalled();
+          expect(onUpdate).not.toHaveBeenCalled();
+          expect(store.getHistoryKey()).toBe("/p2?step=2");
+        },
+      );
 
       it.each(
         modes.flatMap((mode) =>

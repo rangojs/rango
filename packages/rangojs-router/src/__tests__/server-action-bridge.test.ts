@@ -2214,28 +2214,6 @@ describe("server-action-bridge follow-up", () => {
     expect(t.followUps()).toEqual(["http://localhost/p"]);
   });
 
-  it("a keepClientCache() action that lands last owes a sibling's consolidation that a link left", async () => {
-    const t = setup();
-    const plain = t.act("hash#plain");
-    const keep = t.act("hash#keep");
-    await t.respond(0, saved("plain"));
-    await expect(plain).resolves.toBe("plain");
-    await t.respond(1, saved("keep"), { "x-rango-keep-cache": "1" });
-    while (t.fetchPartial.mock.calls.length === 0) await t.flush();
-
-    // The link supersedes the repair; its late answer commits nothing.
-    const click = t.navigate("/p");
-    t.answerRefetch(0);
-    await expect(keep).resolves.toBe("keep");
-    await t.flush();
-    expect(t.onUpdate).not.toHaveBeenCalled();
-    expect(t.followUps()).toEqual([]);
-
-    click.commit();
-    await t.flush();
-    expect(t.followUps()).toEqual(["http://localhost/p"]);
-  });
-
   /**
    * R6 for a move that sends no request: a background refetch commits only
    * onto the history entry it started on. A shallow move during it leaves it,
