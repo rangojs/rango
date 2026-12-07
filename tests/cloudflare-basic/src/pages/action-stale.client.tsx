@@ -45,9 +45,10 @@ function ActionStaleActionResult() {
   return <p data-testid="as-action-result">{String(result ?? "")}</p>;
 }
 
-// The address as usePathname() and useSearchParams() read it, and a shallow
+// The address as usePathname() and useSearchParams() read it, a shallow
 // step to the next ?step (router.push with revalidate: false: no request),
-// counted from the address bar so two clicks in one task make two steps.
+// counted from the address bar so two clicks in one task make two steps,
+// and router.refresh().
 function ActionStaleAddress() {
   const pathname = usePathname();
   const [searchParams] = useSearchParams();
@@ -71,6 +72,13 @@ function ActionStaleAddress() {
         }}
       >
         Next step, shallow
+      </button>
+      <button
+        type="button"
+        data-testid="as-refresh"
+        onClick={() => void router.refresh()}
+      >
+        Refresh
       </button>
     </div>
   );

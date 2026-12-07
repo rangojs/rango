@@ -81,6 +81,21 @@ screen, so the hooks keep matching the address bar and the action's write
 still shows there. Back's revalidation is dropped instead, and the page it was
 for revalidates the next time Back or Forward shows it.
 
+### Fixed: a refresh no longer undoes a step the user took while it was loading ([#1473](https://github.com/rangojs/rango/pull/1473))
+
+**Before.** While a `router.refresh()` was loading, or the refresh another
+tab's action starts, a step that sends no request on the same page, such as
+`navigate("?step=2", { revalidate: false })` from a wizard, aborted nothing.
+The refresh's answer then replaced the new history entry's URL with the one
+the refresh started on: the address bar, `usePathname()` and
+`useSearchParams()` all went back to the earlier step, and the user's step was
+lost.
+
+**Now.** A refresh commits only onto the history entry it started on. When the
+user moved, its answer commits nothing and the refresh runs again for the URL
+then on screen, so the step stays and the page still gets fresh data.
+`useNavigation()` stays `"loading"` until that second answer commits.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

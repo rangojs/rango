@@ -197,6 +197,8 @@ router.push("/products?color=blue", { revalidate: false });
 router.replace("/products?page=3", { revalidate: false });
 ```
 
+A `router.refresh()` still loading when such a step is taken (or the refresh another tab's action starts) lands on that step: its answer for the earlier URL is dropped and it runs again for the URL then on screen, so the address bar and the URL hooks stay on the step, and `useNavigation()` stays `"loading"` until the refreshed page commits.
+
 If the pathname changes, `revalidate: false` is silently ignored and a full navigation occurs. This also works on `<Link>`:
 
 ```tsx

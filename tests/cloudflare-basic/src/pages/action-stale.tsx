@@ -25,9 +25,9 @@ import { actionStaleState, wait } from "./action-stale.store.js";
 // The action follow-up fixture: a layout with a cart count whose loader opts
 // into `stale`, a layout loader on the default, one on the default that reads
 // the cart, the address the URL hooks read with a shallow step to the next
-// ?step, and a @modal slot; a product page with the actions; pages that
-// answer at set delays; and two pages the document cache stores
-// (/action-stale/cached/*). The product page renders a prefetching link only
+// ?step and a refresh button, and a @modal slot; a product page with the
+// actions; pages that answer at set delays; and two pages the document
+// cache stores (/action-stale/cached/*). The product page renders a prefetching link only
 // with ?prefetch=render (or =fill: the fill page's, on hover, passing on
 // ?fillDelay; =fill-render: the same link prefetched on render; both
 // defer the page's `prefetch: false` loader;

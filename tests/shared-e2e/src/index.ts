@@ -97,6 +97,8 @@ export { runInterceptBoundaryTests } from "./intercept-boundary-scenario.js";
 export type { InterceptBoundaryScenarioOptions } from "./intercept-boundary-scenario.js";
 export { runRefreshLocationStateTests } from "./refresh-location-state-scenario.js";
 export type { RefreshLocationStateScenarioOptions } from "./refresh-location-state-scenario.js";
+export { runRefreshShallowStepTests } from "./refresh-shallow-step-scenario.js";
+export type { RefreshShallowStepScenarioOptions } from "./refresh-shallow-step-scenario.js";
 export type { ActionFailureScenarioOptions } from "./action-failure-scenario.js";
 export {
   expectBackOntoAStalePageShowsTheWrite,
