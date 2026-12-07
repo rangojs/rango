@@ -99,7 +99,8 @@ route entry is skipped (`router/segment-resolution/revalidation.ts`), and
 layouts and the slot back. That is what every redirect followed as a
 navigation sends (an action's, a navigation's, a `prefetch: false` fill's),
 and a Back/Forward revalidation of an entry whose handles were pending, a
-retry, and the dev HMR refetch. The browser keeps the page
+retry, the dev HMR refetch, and an action's follow-up while an intercept is
+open (After a Server Action, R4). The browser keeps the page
 the answer lands over, as the server lists it for a request that holds it
 (`wholeInterceptMatched`, applied in `browser/partial-update.ts` and
 `browser/rsc-router.tsx`). That page keeps its handle pushes and its last
@@ -2507,7 +2508,7 @@ change (see Contract Change Process).
   left never holds back the render of an action sent from the page on screen
   (`concurrent-skip`), and its navigated-away landing clears only its own
   page's record (`pageConsolidation` in `browser/event-controller.ts`).
-- **R4. One per batch, after the user, never on an intercept.** The follow-up
+- **R4. One per batch, after the user, from an intercept's source.** The follow-up
   runs once, when the last action in flight exits (the action fence drops,
   `browser/action-fence.ts`). It waits for the navigation the user started to
   settle: until it commits, and after its commit while its `prefetch: false`
@@ -2545,13 +2546,27 @@ change (see Contract Change Process).
   refresh, hold the boundary by the same rule (the R2 table below). It commits
   with kind `action` (in a transition unless `transition({ when })` gates it
   off), and `useNavigation().state` stays `idle`. If an intercept is on screen
-  when it would run, the debt is dropped. A request that holds no segments gets
-  only the layouts and the slot back (`router/match-result.ts`
-  `buildMatchResult`). Leaving the intercept with Back restores the page
-  underneath and sends it a stale revalidation (R1 marked the entry stale),
-  which takes an action's defaults ("Revalidation Contract" below), so the
-  layout loaders above the intercept show the write. Leaving it with a link
-  sends no stale revalidation.
+  when it runs, it refetches the intercept from its source and still holds no
+  segments. The request names the source as the page it comes from
+  (`interceptSourceUrl`, as the `hmr-missing` repair does), so the server
+  resolves the intercept again. Every layout and the slot render whole, the
+  intercept's handler and every loader on it included, and no `revalidate()`
+  predicate runs. The server never renders the page under an intercept
+  (Intercept request, above), so the answer lists only the layouts and the
+  slot (`router/match-result.ts` `buildMatchResult`). The browser keeps the
+  page the answer lands over (`wholeInterceptMatched`, applied in
+  `browser/partial-update.ts`), with its last render and handle pushes, as
+  after an action sent from inside the intercept. That page shows the write
+  once the intercept closes. Back restores it and sends it a stale
+  revalidation (R1 marked its entry stale), which takes an action's defaults
+  ("Revalidation Contract" below), so its loaders show the write. A link to
+  it sends none. Two cases drop the debt. The first is an action error
+  boundary the intercept shows: the follow-up names no boundary on an
+  intercept entry, as Back's revalidation does not, and a whole render would
+  take the error off screen one round trip after it appeared. The second is
+  an answer that is not an intercept (its `when` no longer selects it): an
+  action-lane refetch from an intercept's source commits only an intercept
+  answer, so the view never turns into the full page while the user is on it.
 - **R5. A redirect** navigates. It owes nothing, and it clears the batch's
   debt. An action still in flight owes again at its own exit if the page moved
   under it.
