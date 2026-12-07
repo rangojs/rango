@@ -16,6 +16,7 @@ import {
   ActionStaleBareAdd,
   ActionStaleCount,
   ActionStaleFillValue,
+  ActionStaleModalControls,
 } from "./action-stale.client.js";
 import { actionStaleState, wait } from "./action-stale.store.js";
 
@@ -438,7 +439,9 @@ export const actionStalePatterns = urls(
       path("/action-stale/cached/b", ActionStaleCached, () => [
         middleware(cacheForAMinute),
       ]),
-      // Opened from the product page, the item is a modal over it.
+      // Opened from the product page, the item is a modal over it. Its
+      // controls move inside it: a shallow replace and a link to another
+      // search, which stays in the intercept.
       intercept(
         "@modal",
         ".item",
@@ -447,6 +450,14 @@ export const actionStalePatterns = urls(
           return (
             <div data-testid="as-modal">
               <p data-testid="as-item">{`item:${cart}`}</p>
+              <ActionStaleModalControls />
+              <Link
+                to="/action-stale/item?step=link"
+                prefetch="none"
+                data-testid="as-modal-to-step"
+              >
+                Next step, a link
+              </Link>
             </div>
           );
         },

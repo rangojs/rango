@@ -1320,7 +1320,10 @@ describe("partial-update", () => {
       matched: string[];
       sent?: string[];
       slots?: Record<string, { active: boolean }>;
-      mode?: { type: "stale-revalidation" } | { type: "navigate" };
+      mode?:
+        | { type: "stale-revalidation" }
+        | { type: "navigate" }
+        | { type: "action"; interceptSourceUrl: string };
     }) {
       const store = makeNavigationStore({
         initialSegments: opts.onScreen,
@@ -1355,6 +1358,8 @@ describe("partial-update", () => {
       );
       const [main, renderOptions] = (renderSegments.mock.calls as any[][])[0];
       return {
+        request: (client.fetchPartial.mock.calls as any[][])[0][0],
+        overrides: (tx.commit.mock.calls as any[][])[0][2],
         committed: (tx.commit.mock.calls as any[][])[0][0] as string[],
         main: main as ResolvedSegment[],
         slot: (renderOptions as { interceptSegments?: ResolvedSegment[] })
@@ -1454,6 +1459,106 @@ describe("partial-update", () => {
 
       expect(result.committed).toEqual(["L0", "L0R1"]);
       expect(result.main.map((s) => s.id)).toEqual(["L0", "L0R1"]);
+    });
+
+    it("an action's follow-up from an intercept's source: stale, nothing held, sent from the source; it keeps the page under the intercept and stays on the intercept's entry", async () => {
+      const result = await run({
+        mode: { type: "action", interceptSourceUrl: "http://localhost/list" },
+        onScreen: [
+          seg("L0", { type: "layout", component: "layout-before" }),
+          seg("L0R0", { component: "list-before" }),
+          interceptSlot("slot-before"),
+          interceptLoader("loader-before"),
+        ],
+        answer: [
+          seg("L0", { type: "layout", component: "layout-after" }),
+          interceptSlot("slot-after"),
+          interceptLoader("loader-after"),
+        ],
+        matched: ["L0", "L0.@modal", "L0.@modalD0.item"],
+      });
+
+      expect(result.request).toMatchObject({
+        targetUrl: "http://localhost/item/1",
+        segmentIds: [],
+        staleRevalidation: true,
+        previousUrl: "http://localhost/list",
+        interceptSourceUrl: undefined,
+        rewriteTarget: undefined,
+      });
+      expect(result.committed).toEqual([
+        "L0",
+        "L0R0",
+        "L0.@modal",
+        "L0.@modalD0.item",
+      ]);
+      expect(result.overrides).toMatchObject({
+        intercept: true,
+        interceptSourceUrl: "http://localhost/list",
+        scroll: false,
+      });
+      expect(result.main.map((s) => [s.id, s.component])).toEqual([
+        ["L0", "layout-after"],
+        ["L0R0", "list-before"],
+      ]);
+      expect(
+        result.slot?.map((s) => [
+          s.id,
+          s.type === "loader" ? s.loaderData : s.component,
+        ]),
+      ).toEqual([
+        ["L0.@modal", "slot-after"],
+        ["L0.@modalD0.item", "loader-after"],
+      ]);
+    });
+
+    it("an action-lane refetch from an intercept's source commits nothing when the answer is not an intercept, partial or full", async () => {
+      for (const isPartial of [true, false]) {
+        const store = makeNavigationStore({
+          initialSegments: [
+            seg("L0", { type: "layout" }),
+            seg("L0R0", { component: "list-before" }),
+            interceptSlot("slot-before"),
+          ],
+        });
+        // The intercept's `when` no longer selects it: the full page.
+        const { client } = createMockClient({
+          metadata: {
+            isPartial,
+            segments: [
+              seg("L0", { type: "layout" }),
+              seg("L0R1", { component: "item-page" }),
+            ],
+            matched: ["L0", "L0R1"],
+            diff: ["L0", "L0R1"],
+            slots: {},
+          },
+        });
+        const renderSegments = vi.fn(async () => "tree");
+        const onUpdate = vi.fn();
+        const tx = createMockTx();
+        const setInterceptSourceUrl = vi.spyOn(store, "setInterceptSourceUrl");
+        const updater = createPartialUpdater({
+          eventController: makeEventController(),
+          getVersion: () => undefined,
+          store,
+          client: client as any,
+          onUpdate,
+          renderSegments,
+        });
+        await expect(
+          updater("http://localhost/item/1", [], false, undefined, tx, {
+            type: "action",
+            interceptSourceUrl: "http://localhost/list",
+          }),
+        ).resolves.toBeUndefined();
+
+        expect(client.fetchPartial).toHaveBeenCalledTimes(1);
+        expect(renderSegments).not.toHaveBeenCalled();
+        expect(tx.commit).not.toHaveBeenCalled();
+        expect(onUpdate).not.toHaveBeenCalled();
+        expect(setInterceptSourceUrl).not.toHaveBeenCalled();
+      }
     });
   });
 

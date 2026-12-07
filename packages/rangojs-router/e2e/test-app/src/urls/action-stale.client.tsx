@@ -1,6 +1,13 @@
 "use client";
 
-import { useAction, useLoader, useNavigation } from "@rangojs/router/client";
+import {
+  useAction,
+  useInterceptSource,
+  useLoader,
+  useNavigation,
+  useRouter,
+  useSearchParams,
+} from "@rangojs/router/client";
 import {
   ActionStaleAddressLoader,
   ActionStaleCartDefaultLoader,
@@ -123,4 +130,30 @@ export function ActionStaleAddressValue() {
 export function ActionStaleFillValue() {
   const { data } = useLoader(ActionStaleFillLoader);
   return <p data-testid="as-fill">{`fill:${data}`}</p>;
+}
+
+// Inside the item intercept: the page it was opened over as
+// useInterceptSource() reports it, the ?step on screen, and a shallow move to
+// another step (router.replace with revalidate: false: no request).
+export function ActionStaleModalControls() {
+  const source = useInterceptSource();
+  const [searchParams] = useSearchParams();
+  const router = useRouter();
+  return (
+    <div>
+      <p data-testid="as-modal-source">{source ?? "none"}</p>
+      <p data-testid="as-modal-step">{searchParams.get("step") ?? "none"}</p>
+      <button
+        type="button"
+        data-testid="as-modal-shallow"
+        onClick={() =>
+          void router.replace(`${window.location.pathname}?step=shallow`, {
+            revalidate: false,
+          })
+        }
+      >
+        Next step, shallow
+      </button>
+    </div>
+  );
 }

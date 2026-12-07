@@ -17,8 +17,14 @@
  * navigation that holds nothing (browser/navigation-bridge.ts navigate,
  * `_skipCache`), and a request from the open intercept naming its source
  * (`X-RSC-Router-Intercept-Source`) that holds nothing (the dev HMR refetch).
+ * An action's follow-up over an open intercept sends the same shape, stale
+ * (`_rsc_stale`), from the intercept's source (browser/server-action-bridge.ts
+ * followUp): every loader the server renders on it re-runs, whatever its
+ * revalidate() says, and the route under the intercept is not rendered.
+ *
  * Through the public serveShellRequest primitive and the browser's own
- * receipt steps. e2e: tests/shared-e2e/src/intercept-whole-request-scenario.ts.
+ * receipt steps. e2e: tests/shared-e2e/src/intercept-whole-request-scenario.ts
+ * and action-follow-up-scenario.ts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -33,7 +39,7 @@ vi.mock(
 );
 
 import { resetShellTestState, serveShellRequest } from "../flight.entry.js";
-import { createRouter, urls } from "../../index.rsc.js";
+import { createLoader, createRouter, urls } from "../../index.rsc.js";
 import { deserializeResult } from "../../cache/segment-codec.js";
 import { reconcileSegments } from "../../browser/segment-reconciler.js";
 import { wholeInterceptMatched } from "../../browser/intercept-utils.js";
@@ -150,5 +156,121 @@ describe("a request for an intercepted URL that holds no segments", () => {
     expect(opened.served).toEqual([...opened.layoutIds, "M0L0L0.@modal"]);
     expect(opened.slot).toContain("@modal");
     expect(opened.main).toEqual([...opened.layoutIds, opened.listRoute.id]);
+  });
+});
+
+describe("an action's follow-up over an open intercept: stale, nothing held, from the source", () => {
+  const runs: string[] = [];
+  const counted = (name: string) =>
+    createLoader(async () => {
+      runs.push(name);
+      return name;
+    });
+  const LayoutLoader = counted("layout-loader");
+  const ListLoader = counted("list-loader");
+  const ItemLoader = counted("item-loader");
+
+  function makeLoaderRouter() {
+    return createRouter({}).routes(
+      urls(({ path, layout, intercept, loader, revalidate }) => [
+        layout(
+          () => <main>shell</main>,
+          () => [
+            loader(LayoutLoader, () => [revalidate(() => false)]),
+            path(
+              "/list",
+              () => <ul>list</ul>,
+              { name: "list" },
+              () => [loader(ListLoader)],
+            ),
+            path("/item/:id", () => <article>item</article>, {
+              name: "item",
+            }),
+            intercept(
+              "@modal",
+              ".item",
+              () => {
+                runs.push("intercept-handler");
+                return <dialog>modal</dialog>;
+              },
+              () => [loader(ItemLoader, () => [revalidate(() => false)])],
+            ),
+          ],
+        ),
+      ]),
+    );
+  }
+
+  it("re-runs every loader of the layouts and the intercept, renders no route under it, and the browser keeps the page it lands over", async () => {
+    const router = makeLoaderRouter();
+    const list = await metadataOf(
+      (await serveShellRequest(router, "/list", { partial: { from: "/" } }))
+        .flight,
+    );
+    const opened = await metadataOf(
+      (
+        await serveShellRequest(router, "/item/1", {
+          partial: { from: "/list", segments: list.matched },
+        })
+      ).flight,
+    );
+    // The intercept entry as the browser holds it.
+    const onScreen = reconcileSegments({
+      actor: "navigation",
+      matched: opened.matched,
+      diff: opened.diff,
+      serverSegments: opened.segments,
+      cachedSegments: list.segments,
+      insertMissingDiff: true,
+    }).segments;
+    const listRoute = list.segments.find((s) => s.type === "route")!;
+    const listLoader = list.segments.find(
+      (s) => s.type === "loader" && s.loaderId === ListLoader.$$id,
+    )!;
+    expect(onScreen.map((s) => s.id)).toEqual(opened.matched);
+
+    // A shallow move inside the intercept, then the follow-up.
+    runs.length = 0;
+    const answer = await metadataOf(
+      (
+        await serveShellRequest(router, "/item/1?step=2", {
+          partial: { from: "/list", segments: [], stale: true },
+        })
+      ).flight,
+    );
+    expect([...runs].sort()).toEqual([
+      "intercept-handler",
+      "item-loader",
+      "layout-loader",
+    ]);
+    // The server lists the layouts and the slot only.
+    expect(answer.matched).not.toContain(listRoute.id);
+    expect(answer.matched).not.toContain(listLoader.id);
+    expect(answer.segments.map((s) => s.id)).toEqual(answer.matched);
+
+    // browser/partial-update.ts: held nothing, answered as an intercept.
+    const matched = wholeInterceptMatched(onScreen, answer)!;
+    expect(matched).toEqual(opened.matched);
+    const reconciled = reconcileSegments({
+      actor: "stale-revalidation",
+      matched,
+      diff: answer.diff,
+      serverSegments: answer.segments,
+      cachedSegments: onScreen,
+      insertMissingDiff: true,
+    });
+    const kept = reconciled.mainSegments.filter(
+      (s) => s.id === listRoute.id || s.id === listLoader.id,
+    );
+    // The page underneath is the browser's own copy.
+    expect(kept).toHaveLength(2);
+    for (const segment of kept) {
+      expect(onScreen).toContain(segment);
+    }
+    expect(reconciled.interceptSegments.map((s) => s.id)).toEqual(
+      answer.segments
+        .filter((s) => s.namespace?.startsWith("intercept:"))
+        .map((s) => s.id),
+    );
   });
 });
