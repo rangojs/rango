@@ -37,10 +37,12 @@ function seg(id: string, component = `component-${id}`): ResolvedSegment {
 
 function deferred() {
   let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -133,12 +135,27 @@ function setup() {
     onUpdate,
     renderSegments: vi.fn(async () => "tree"),
   });
-  const consoleError = vi.spyOn(console, "error");
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
   /** Let the n-th request (from 1) answer, and wait for what follows. */
   async function answer(n: number): Promise<void> {
     await vi.waitFor(() => expect(gates.length).toBeGreaterThanOrEqual(n));
     gates[n - 1]!.resolve();
+    await flush();
+  }
+
+  /** The n-th request fails. */
+  async function fail(n: number): Promise<void> {
+    await vi.waitFor(() => expect(gates.length).toBeGreaterThanOrEqual(n));
+    gates[n - 1]!.reject(new Error("request failed"));
+    await flush();
+  }
+
+  /** The browser's Back onto `url`, an entry the page had stored. */
+  async function back(url: string, state: unknown): Promise<void> {
+    href = url;
+    historyState = state;
+    await bridge.handlePopstate();
     await flush();
   }
 
@@ -165,7 +182,10 @@ function setup() {
     replaced,
     pushed,
     consoleError,
+    eventController,
     answer,
+    fail,
+    back,
     shown,
     step,
   };
@@ -269,6 +289,85 @@ describe.each([
     expect(page.replaced).toEqual([STEP_3]);
     expect(page.onUpdate).toHaveBeenCalledTimes(1);
     expectOn(page, STEP_3);
+  });
+
+  it("Back after a move before the answer: nothing re-runs and the traversal's page wins", async () => {
+    const page = setup();
+    const refresh = page.bridge.refresh(crossTab);
+    await vi.waitFor(() => expect(page.requests).toHaveLength(1));
+    await page.step(STEP_2);
+    await page.back(PAGE, { key: "entry", idx: 1 });
+
+    await page.answer(1);
+    await refresh;
+
+    // Back aborted the refresh, which is not left: no re-run, no commit.
+    expect(page.requests).toEqual([PAGE]);
+    expect(page.replaced).toEqual([]);
+    expect(page.shown()).toEqual({
+      address: PAGE,
+      storeKey: generateHistoryKey(PAGE),
+      storeUrl: PAGE,
+      hooks: PAGE,
+      navigation: "idle",
+    });
+    expect(page.consoleError).not.toHaveBeenCalled();
+  });
+
+  it("a request that fails after a move: nothing re-runs and the error shows on the step", async () => {
+    const page = setup();
+    const refresh = page.bridge.refresh(crossTab);
+    await vi.waitFor(() => expect(page.requests).toHaveLength(1));
+    await page.step(STEP_2);
+
+    await page.fail(1);
+    await refresh;
+
+    expect(page.requests).toEqual([PAGE]);
+    expect(page.replaced).toEqual([]);
+    expect(page.consoleError).toHaveBeenCalledTimes(1);
+    expect(page.onUpdate).toHaveBeenCalledTimes(1);
+    expect(page.onUpdate.mock.calls[0]![0]).toMatchObject({
+      metadata: { pathname: STEP_2 },
+    });
+    expect(page.shown()).toMatchObject({
+      address: STEP_2,
+      storeKey: generateHistoryKey(STEP_2),
+      hooks: STEP_2,
+      navigation: "idle",
+    });
+  });
+
+  it("an action's follow-up waiting on the refresh waits for the re-run, then finds the moved entry", async () => {
+    const page = setup();
+    const refresh = page.bridge.refresh(crossTab);
+    await vi.waitFor(() => expect(page.requests).toHaveLength(1));
+    // What the follow-up reads when it starts (server-action-bridge.ts
+    // followUp): the refresh is the unsettled user navigation.
+    const first = page.eventController.getUnsettledNavigation();
+    expect(first).not.toBeNull();
+    await page.step(STEP_2);
+
+    await page.answer(1);
+    // The left refresh settled uncommitted and aborted (the re-run's start
+    // aborted it): the follow-up keeps its debt and looks again, and sees
+    // the re-run as the unsettled navigation.
+    expect(await first!.settled).toBe(false);
+    expect(first!.abort.signal.aborted).toBe(true);
+    const second = page.eventController.getUnsettledNavigation();
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(second!.abort.signal.aborted).toBe(false);
+
+    await page.answer(2);
+    await refresh;
+
+    // The re-run committed; the follow-up then runs for the moved entry.
+    expect(await second!.settled).toBe(true);
+    expect(page.eventController.getUnsettledNavigation()).toBeNull();
+    expect(page.store.getHistoryKey()).toBe(generateHistoryKey(STEP_2));
+    expect(page.store.getSegmentState().currentUrl).toBe(STEP_2);
+    expectOn(page, STEP_2);
   });
 
   it("a link during the refresh aborts it: no re-run", async () => {
