@@ -63,6 +63,24 @@ action's `errorBoundary()`, which stays on screen, and an intercept whose
 `when` no longer selects it, which is never replaced by the full page while
 the user is on it.
 
+### Fixed: the URL hooks no longer snap back to an earlier step when the user moves while an action's update is still loading ([#1472](https://github.com/rangojs/rango/pull/1472))
+
+**Before.** After a server action that landed on a page the user had left, the
+router refetched the page on screen in the background. If the user then moved
+without a request while that refetch was loading, a
+`navigate("?step=2", { revalidate: false })` from a wizard or a filter, its
+answer landed on the entry the user had left. `usePathname()` and
+`useSearchParams()` went back to the earlier step while the address bar showed
+the new one, and stayed there until the next navigation. Back's revalidation of
+a stale page did the same to the hooks. Inside an open `intercept()` the same
+order put an earlier step back in the intercept.
+
+**Now.** A background refetch draws only onto the history entry it started
+on. When the user moved, it draws nothing and runs again for the page then on
+screen, so the hooks keep matching the address bar and the action's write
+still shows there. Back's revalidation is dropped instead, and the page it was
+for revalidates the next time Back or Forward shows it.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

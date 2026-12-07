@@ -290,8 +290,9 @@ export function createServerActionBridge(
    * - Never supersedes a navigation the user started: it waits for
    *   NavigationEntry.settled, then looks again. A navigation that failed
    *   keeps its error on screen, and the debt is dropped.
-   * - Runs again when it is left before its commit (a navigation, or an action
-   *   that started: leaveFollowUp), for the page then on screen.
+   * - Runs again when it is left before its commit (a navigation, a shallow
+   *   move, or an action that started: leaveFollowUp), for the page then on
+   *   screen.
    * - Holds the action error boundary the page shows (actionBoundaryAt): it
    *   is that action's outcome, which no GET reproduces, so the server
    *   renders every segment above it and nothing at or below it. With
@@ -355,13 +356,19 @@ export function createServerActionBridge(
   /**
    * Refetch the page on screen through a navigation transaction in the
    * action lane: the follow-up, and the hmr-missing and consolidation-needed
-   * repairs. Resolves with whether it started and the error of a loader
-   * that threw on it. Never starts while a navigation the user started may
-   * be superseded (unsettledUserNavigation): its startNavigation would
-   * abort it. A repair that cannot start is owed at the batch's
-   * end instead (finalizeAction). `run` (the follow-up's) is handed the
-   * refetch's navigation, and told once whether it ended left before its
-   * commit.
+   * repairs. Resolves with whether it started, whether the user moved off
+   * the history entry it started on, and the error of a loader that threw on
+   * it. Never starts while a navigation the user started may be superseded
+   * (unsettledUserNavigation): its startNavigation would abort it. A repair
+   * that cannot start, or whose entry the user left, is owed at the batch's
+   * end instead (finalizeAction); one that another navigation or refetch
+   * aborted on the same entry is not. `run` (the follow-up's) is handed the
+   * refetch's navigation, and told once whether it ended left.
+   *
+   * Moved: it did not commit and the store's history key differs from the
+   * one it started on: by a navigation, or by a shallow move, which aborts
+   * nothing and makes its commit drop (partial-update.ts leftItsEntry).
+   * Left, for the follow-up: moved, or aborted before its commit.
    */
   async function refetchRoute(
     opts: RefetchOptions = {},
@@ -369,9 +376,10 @@ export function createServerActionBridge(
       started(handle: NavigationHandle): void;
       ended(left: boolean): void;
     },
-  ): Promise<{ started: boolean; error?: Error }> {
-    if (unsettledUserNavigation()) return { started: false };
+  ): Promise<{ started: boolean; moved: boolean; error?: Error }> {
+    if (unsettledUserNavigation()) return { started: false, moved: false };
     const src = opts.interceptSourceUrl ?? null;
+    const entry = store.getHistoryKey();
     const navTx = createNavigationTransaction(
       store,
       eventController,
@@ -379,8 +387,10 @@ export function createServerActionBridge(
       { replace: true, skipLoadingState: true },
     );
     run?.started(navTx.handle);
+    let error: Error | undefined;
+    let moved = false;
     try {
-      const error = await fetchPartialUpdate(
+      error = await fetchPartialUpdate(
         window.location.href,
         opts.segments ?? [],
         false,
@@ -398,11 +408,14 @@ export function createServerActionBridge(
           boundary: opts.boundary,
         },
       );
-      return { started: true, error };
     } finally {
       navTx[Symbol.dispose]();
-      run?.ended(navTx.handle.signal.aborted && !navTx.handle.completed);
+      moved = !navTx.handle.completed && store.getHistoryKey() !== entry;
+      run?.ended(
+        !navTx.handle.completed && (navTx.handle.signal.aborted || moved),
+      );
     }
+    return { started: true, moved, error };
   }
 
   /**
@@ -463,7 +476,8 @@ export function createServerActionBridge(
     let actionFinalized = false;
     // Set where the action navigates to its redirect's target.
     let redirected = false;
-    // Set where its repair refetch could not start (refetchRoute).
+    // Set where its repair refetch could not start or the user moved off its
+    // entry (refetchRoute).
     let repairOwed = false;
     // R5: the redirect fetches its page after every write so far, so the
     // batch's debt is cleared as it starts, not at the action's exit: a
@@ -503,11 +517,11 @@ export function createServerActionBridge(
             owed = { actionId: id, action: whenAction };
           }
         }
-        // A repair that could not start is owed at the batch's end when an
-        // action of the batch wrote. The repair runs whatever this action's
-        // keepClientCache(), so a keep action that lands last discharges a
-        // directive-free sibling's consolidation; a lone keep action owes
-        // nothing.
+        // A repair that could not start, or whose entry the user left, is owed
+        // at the batch's end when an action of the batch wrote. The repair runs whatever
+        // this action's keepClientCache(), so a keep action that lands last
+        // discharges a directive-free sibling's consolidation; a lone keep
+        // action owes nothing.
         if (repairOwed && batchWrote) {
           owed = { actionId: id, action: whenAction };
         }
@@ -1002,7 +1016,7 @@ export function createServerActionBridge(
             action: whenAction,
           });
           revalidationError = repair.error;
-          repairOwed = !repair.started;
+          repairOwed = !repair.started || repair.moved;
           break;
         }
 
@@ -1028,7 +1042,7 @@ export function createServerActionBridge(
             action: whenAction,
           });
           revalidationError = repair.error;
-          repairOwed = !repair.started;
+          repairOwed = !repair.started || repair.moved;
           break;
         }
 

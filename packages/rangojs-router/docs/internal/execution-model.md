@@ -2524,8 +2524,8 @@ change (see Contract Change Process).
   committed and is only streaming or filling owes nothing: the action's own
   response re-rendered its page, so a user who stayed gets no extra request.
   A repair refetch (`hmr-missing`, `consolidation-needed`) that cannot start
-  because a user navigation is still open (R4) is owed at the batch's end
-  instead, whenever an action of the batch wrote: a `keepClientCache()`
+  because a user navigation is still open (R4), or whose history entry the
+  user left before its commit (R6), is owed at the batch's end instead, whenever an action of the batch wrote: a `keepClientCache()`
   action that lands last still discharges a directive-free sibling's
   consolidation, and a lone `keepClientCache()` action owes nothing.
   Consolidation is scoped to the page an action was sent from, its pathname
@@ -2599,12 +2599,23 @@ change (see Contract Change Process).
 - **R5. A redirect** navigates. It owes nothing, and it clears the batch's
   debt. An action still in flight owes again at its own exit if the page moved
   under it.
-- **R6. It runs again** when a user navigation or a Back/Forward supersedes it
-  before its commit, this time for the page that commits (R4 applies again). An
-  action that starts before it commits aborts it, because its request may
+- **R6. It runs again** when the user leaves the history entry it started on
+  before its commit, this time for the entry then on screen (R4 applies
+  again). A navigation or a Back/Forward supersedes it. A shallow move
+  (`revalidate: false`) sends no request and supersedes nothing, so the commit
+  checks: a background commit lands only on the entry it started on. It
+  compares the store's history key at its start with the key at its commit
+  (`fetchPartialUpdate` in `browser/partial-update.ts`); on a mismatch it
+  commits nothing (no store write, no location, no tree) and counts as left
+  (`moved` from `refetchRoute` in `browser/server-action-bridge.ts`).
+  Committed, it would set the store's URL and history key and the URL hooks
+  back to the entry the user left while the address bar shows the new one.
+  An action that starts before it commits aborts it, because its request may
   predate that action's write, and that batch's end owes it again. A
   navigation it waited for that fails drops the debt, and the error stays on
-  screen.
+  screen. Back's stale revalidation and the stale-prefetch revalidation take
+  the same check and are dropped on a mismatch: the entry keeps its stale mark
+  (R1), so the next Back or Forward onto it revalidates it.
 - **R7. A navigation during an action is ordinary.** Prefetches are served, and
   a click's request carries no `_rsc_stale`. A click without a prefetch skips
   the HTTP cache. Back restores from the history cache and revalidates; while

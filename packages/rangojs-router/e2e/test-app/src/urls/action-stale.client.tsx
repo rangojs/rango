@@ -5,6 +5,7 @@ import {
   useInterceptSource,
   useLoader,
   useNavigation,
+  usePathname,
   useRouter,
   useSearchParams,
 } from "@rangojs/router/client";
@@ -44,6 +45,37 @@ function ActionStaleActionResult() {
   return <p data-testid="as-action-result">{String(result ?? "")}</p>;
 }
 
+// The address as usePathname() and useSearchParams() read it, and a shallow
+// step to the next ?step (router.push with revalidate: false: no request),
+// counted from the address bar so two clicks in one task make two steps.
+function ActionStaleAddress() {
+  const pathname = usePathname();
+  const [searchParams] = useSearchParams();
+  const router = useRouter();
+  const search = searchParams.toString();
+  return (
+    <div>
+      <p data-testid="as-address">
+        {search ? `${pathname}?${search}` : pathname}
+      </p>
+      <button
+        type="button"
+        data-testid="as-step"
+        onClick={() => {
+          const step = Number(
+            new URLSearchParams(window.location.search).get("step") ?? 0,
+          );
+          void router.push(`${window.location.pathname}?step=${step + 1}`, {
+            revalidate: false,
+          });
+        }}
+      >
+        Next step, shallow
+      </button>
+    </div>
+  );
+}
+
 export function ActionStaleBar() {
   const { data: cart } = useLoader(ActionStaleCartLoader);
   const { data: plain } = useLoader(ActionStalePlainLoader);
@@ -57,6 +89,7 @@ export function ActionStaleBar() {
       <p data-testid="as-cart-runs">{cart.runs}</p>
       <p data-testid="as-plain">{plain}</p>
       <ActionStaleActionResult />
+      <ActionStaleAddress />
       <button
         data-testid="as-add-first"
         onClick={() => run(() => addToActionStaleCart("first", 500))}
