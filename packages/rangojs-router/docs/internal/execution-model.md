@@ -190,6 +190,23 @@ in the middle of a navigation: reloading its URL, by a document load or a
 refresh, renders the main page. Pinned by the `intercept-boundary` e2e (both
 apps, dev and production).
 
+A refresh commits only onto the history entry it started on, by the rule R6
+gives an action's follow-up. A shallow move (`revalidate: false`) during its
+request sends no request and aborts nothing, so `fetchPartialUpdate`
+(`browser/partial-update.ts` `leftItsEntry`) compares the store's history key
+at the refresh's start with the key at its commit; on a mismatch the answer
+commits nothing (no history write, no store write, no location, no tree), and
+`refresh` runs again for the URL then on screen. Committed, the answer would
+replace the moved entry's URL with the one the refresh started on, and
+`usePathname()` / `useSearchParams()` with it. The re-run starts before the
+left refresh's transaction is disposed, so `useNavigation()` stays `loading`
+until the re-run commits. A navigation or a Back/Forward aborts a refresh, as
+before: nothing runs again. A hash-only move keeps the history key (the key
+excludes the hash), so it is outside the check. Pinned by
+`navigation-bridge-refresh-shallow.test.ts`, `partial-update.test.ts` ("a
+background commit whose entry the user left") and the `refresh-shallow-step`
+e2e (both apps, dev and production).
+
 ### 5) Prefetch, then fill (`prefetch: false`, `prefetch: "intent"`)
 
 A prefetch is a partial request sent early (`X-Rango-Prefetch`), and the

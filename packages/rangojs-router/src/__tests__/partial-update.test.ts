@@ -1637,10 +1637,11 @@ describe("partial-update", () => {
     });
 
     /**
-     * A background commit lands only on the history entry it started on. A
-     * shallow move during its request (a new store key, the same segments,
-     * nothing aborted) makes it commit nothing: no store write, no location
-     * (tx.commit), no tree.
+     * A commit meant for the entry on screen (a background commit, a
+     * refresh) lands only on the history entry it started on. A shallow move
+     * during its request (a new store key, the same segments, nothing
+     * aborted) makes it commit nothing: no store write, no location, no
+     * history write (tx.commit), no tree.
      */
     describe("a background commit whose entry the user left", () => {
       const onScreen = [seg("L0", { type: "layout" }), seg("L0R0")];
@@ -1659,13 +1660,25 @@ describe("partial-update", () => {
         },
         full: { isPartial: false, segments: onScreen },
       };
-      const modes = [
-        { type: "action" },
-        { type: "stale-revalidation" },
-      ] as const;
+      const modes = {
+        action: { type: "action" },
+        "stale-revalidation": { type: "stale-revalidation" },
+        refresh: { type: "navigate", refresh: true },
+      } as const;
+      const cases = Object.keys(modes).flatMap((mode) =>
+        Object.keys(answers).map(
+          (answer) =>
+            [
+              mode as keyof typeof modes,
+              answer as keyof typeof answers,
+            ] as const,
+        ),
+      );
 
       async function run(
-        mode: (typeof modes)[number],
+        mode:
+          | { type: "action" | "stale-revalidation" }
+          | { type: "navigate"; refresh?: boolean },
         answer: keyof typeof answers,
         move: boolean,
       ) {
@@ -1701,29 +1714,25 @@ describe("partial-update", () => {
         return { tx, onUpdate, store };
       }
 
-      it.each(
-        modes.flatMap((mode) =>
-          Object.keys(answers).map(
-            (answer) => [mode.type, answer as keyof typeof answers] as const,
-          ),
-        ),
-      )("%s, %s answer: commits nothing", async (type, answer) => {
-        const { tx, onUpdate, store } = await run({ type }, answer, true);
+      it.each(cases)("%s, %s answer: commits nothing", async (mode, answer) => {
+        const { tx, onUpdate, store } = await run(modes[mode], answer, true);
         expect(tx.commit).not.toHaveBeenCalled();
         expect(onUpdate).not.toHaveBeenCalled();
         expect(store.getHistoryKey()).toBe("/p2?step=2");
       });
 
-      it.each(
-        modes.flatMap((mode) =>
-          Object.keys(answers).map(
-            (answer) => [mode.type, answer as keyof typeof answers] as const,
-          ),
-        ),
-      )(
+      it.each(cases)(
         "%s, %s answer: commits as before while its entry is on screen",
-        async (type, answer) => {
-          const { tx } = await run({ type }, answer, false);
+        async (mode, answer) => {
+          const { tx } = await run(modes[mode], answer, false);
+          expect(tx.commit).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it.each(Object.keys(answers) as (keyof typeof answers)[])(
+        "a navigation to its own entry, %s answer: a move during it does not stop its commit",
+        async (answer) => {
+          const { tx } = await run({ type: "navigate" }, answer, true);
           expect(tx.commit).toHaveBeenCalledTimes(1);
         },
       );

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Fixed: a refresh no longer undoes a step the user took while it was loading
+
+**Before.** While a `router.refresh()` was loading, or the refresh another
+tab's action starts, a step that sends no request on the same page, such as
+`navigate("?step=2", { revalidate: false })` from a wizard, aborted nothing.
+The refresh's answer then replaced the new history entry's URL with the one
+the refresh started on: the address bar, `usePathname()` and
+`useSearchParams()` all went back to the earlier step, and the user's step was
+lost.
+
+**Now.** A refresh commits only onto the history entry it started on. When the
+user moved, its answer commits nothing and the refresh runs again for the URL
+then on screen, so the step stays and the page still gets fresh data.
+`useNavigation()` stays `"loading"` until that second answer commits.
+
 ### Fixed: the URL hooks no longer snap back to an earlier step when the user moves while an action's update is still loading
 
 **Before.** After a server action that landed on a page the user had left, the
