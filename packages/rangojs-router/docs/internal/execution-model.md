@@ -2561,12 +2561,13 @@ change (see Contract Change Process).
   revalidation (R1 marked its entry stale), which takes an action's defaults
   ("Revalidation Contract" below), so its loaders show the write. A link to
   it sends none. Two cases drop the debt. The first is an action error
-  boundary among the intercept's own segments: the follow-up names no
-  boundary on an intercept entry, as Back's revalidation does not, and a
+  boundary on screen while the intercept is open: the follow-up names no
+  boundary on an intercept entry, as Back's revalidation does not, and the
   whole render would take the error off screen one round trip after it
-  appeared. A boundary of the page underneath does not drop it: the answer
-  keeps that page, so its error stays on screen. The second is
-  an answer that is not an intercept (its `when` no longer selects it): an
+  appeared. An error segment keeps only its boundary's id, so the follow-up
+  cannot tell a layout's boundary, which the answer re-renders, from one of
+  the page underneath, which the answer keeps: any boundary drops it. The
+  second is an answer that is not an intercept (its `when` no longer selects it): an
   action-lane refetch from an intercept's source commits only an intercept
   answer, so the view never turns into the full page while the user is on it.
 - **R5. A redirect** navigates. It owes nothing, and it clears the batch's

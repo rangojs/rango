@@ -2418,69 +2418,45 @@ describe("server-action-bridge follow-up", () => {
       expect(t.fetchPartial).toHaveBeenCalledTimes(1);
     });
 
-    it("drops the debt while the intercept shows an action's error boundary", async () => {
-      const t = interceptSetup();
-      t.open("/chat/1/review");
-      const x = t.act("hash#x");
-      t.shallow("?step=2");
-      // W, sent from the page the user moved to, throws into its boundary
-      // there; X lands unseen first, so W's exit runs the follow-up.
-      const w = t.act("hash#w");
-      await t.respond(0, saved("x"));
-      await expect(x).resolves.toBe("x");
-      await t.flush();
-      expect(t.fetchPartial).not.toHaveBeenCalled();
+    // An error segment carries only its boundary's id, so the follow-up
+    // cannot tell a layout's boundary (which the whole answer re-renders)
+    // from the page underneath's (which the answer keeps): any one drops it.
+    it.each([
+      ["a layout above the intercept", "L0"],
+      ["the page underneath", "R0"],
+      ["the intercept", "L0.M0"],
+    ])(
+      "drops the debt while an action's error boundary in %s shows",
+      async (_, id) => {
+        const t = interceptSetup();
+        t.open("/chat/1/review");
+        const x = t.act("hash#x");
+        t.shallow("?step=2");
+        // W, sent from the page the user moved to, throws into its boundary
+        // there; X lands unseen first, so W's exit runs the follow-up.
+        const w = t.act("hash#w");
+        await t.respond(0, saved("x"));
+        await expect(x).resolves.toBe("x");
+        await t.flush();
+        expect(t.fetchPartial).not.toHaveBeenCalled();
 
-      const failure = new Error("out of stock");
-      const error = {
-        id: "L0.M0",
-        type: "error",
-        namespace: "intercept:@modal",
-        slot: "@modal",
-        component: "fallback",
-      };
-      await t.respond(1, {
-        metadata: { ...answer, segments: [error], isError: true },
-        returnValue: { ok: false, data: failure },
-      });
-      await expect(w).rejects.toBe(failure);
-      await t.flush();
-      expect(t.onUpdate).toHaveBeenCalledTimes(1);
-      expect(
-        t.cache.get(t.store.getHistoryKey())!.segments.map((s: any) => s.type),
-      ).toContain("error");
-      expect(t.fetchPartial).not.toHaveBeenCalled();
-    });
-
-    it("follows up over an error boundary of the page underneath: the intercept's answer keeps that page, so it is refetched from the source, naming no boundary", async () => {
-      const t = interceptSetup();
-      t.open("/chat/1/review");
-      const x = t.act("hash#x");
-      t.shallow("?step=2");
-      // W, sent from the page the user moved to, throws into its boundary
-      // there; X lands unseen first, so W's exit runs the follow-up.
-      const w = t.act("hash#w");
-      await t.respond(0, saved("x"));
-      await expect(x).resolves.toBe("x");
-      await t.flush();
-      expect(t.fetchPartial).not.toHaveBeenCalled();
-
-      const failure = new Error("out of stock");
-      const error = { id: "R0", type: "error", component: "fallback" };
-      await t.respond(1, {
-        metadata: { ...answer, segments: [error], isError: true },
-        returnValue: { ok: false, data: failure },
-      });
-      await expect(w).rejects.toBe(failure);
-      await t.flush();
-      expect(t.onUpdate).toHaveBeenCalledTimes(1);
-      expect(
-        t.cache.get(t.store.getHistoryKey())!.segments.map((s: any) => s.type),
-      ).toContain("error");
-      expect(t.refetches()).toEqual([
-        followUpOf("http://localhost/chat/1/review?step=2"),
-      ]);
-    });
+        const failure = new Error("out of stock");
+        const error = { id, type: "error", component: "fallback" };
+        await t.respond(1, {
+          metadata: { ...answer, segments: [error], isError: true },
+          returnValue: { ok: false, data: failure },
+        });
+        await expect(w).rejects.toBe(failure);
+        await t.flush();
+        expect(t.onUpdate).toHaveBeenCalledTimes(1);
+        expect(
+          t.cache
+            .get(t.store.getHistoryKey())!
+            .segments.map((s: any) => s.type),
+        ).toContain("error");
+        expect(t.fetchPartial).not.toHaveBeenCalled();
+      },
+    );
 
     it("left by a newer navigation, it runs again from the source then on screen", async () => {
       const t = interceptSetup();

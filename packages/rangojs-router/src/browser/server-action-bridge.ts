@@ -7,7 +7,6 @@ import type {
   UpdateSubscriber,
 } from "./types.js";
 import { addTransitionType, createPartialUpdater } from "./partial-update.js";
-import { isInterceptSegment } from "./intercept-utils.js";
 import {
   enterActionFence,
   exitActionFence,
@@ -286,7 +285,7 @@ export function createServerActionBridge(
    *   nothing: the server renders the layouts and the slot whole, and the
    *   page underneath is kept from the client's copy (wholeInterceptMatched).
    *   Read when it runs, from the page then on screen. An action boundary
-   *   among the intercept's own segments drops the debt; an answer that is not an intercept
+   *   on an intercept entry drops the debt; an answer that is not an intercept
    *   commits nothing (partial-update.ts).
    * - Never supersedes a navigation the user started: it waits for
    *   NavigationEntry.settled, then looks again. A navigation that failed
@@ -313,21 +312,15 @@ export function createServerActionBridge(
     const src = store.getInterceptSourceUrl();
     // The deepest action boundary the page shows: none (-1) refetches the
     // page whole, the first segment (0) leaves nothing above it. Over an
-    // intercept a boundary of the intercept's own segments drops the debt;
-    // one of the page underneath stays on screen (the answer keeps that
-    // page), and no boundary is named on an intercept entry, as Back's
-    // revalidation of one names none.
+    // intercept any boundary drops the debt: no boundary is named on an
+    // intercept entry, as Back's revalidation of one names none.
     const shown =
       store.getCachedSegments(store.getHistoryKey())?.segments ?? [];
     const at = actionBoundaryAt(shown);
-    if (src ? at >= 0 && isInterceptSegment(shown[at]) : at === 0) return;
+    if (at === 0 || (src && at >= 0)) return;
     // Not on `due`: a run owed again (owed ??= due) looks again, from the
     // source then on screen.
-    const held = {
-      ...due,
-      boundary: src ? undefined : shown[at]?.id,
-      interceptSourceUrl: src,
-    };
+    const held = { ...due, boundary: shown[at]?.id, interceptSourceUrl: src };
     const generation = ++followUpsStarted;
     refetchRoute(held, {
       started: (handle) => (followUpRunning = { handle, due }),

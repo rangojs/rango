@@ -596,8 +596,8 @@ A few details:
 - If an `intercept()` is on screen, the revalidation runs for it, from the
   page it was opened over: the intercept and the layouts around it re-run
   every loader, and the page underneath keeps what it showed until the
-  intercept closes (Back revalidates it as stale). If the intercept shows an
-  action's `errorBoundary()`, nothing runs.
+  intercept closes (Back revalidates it as stale). If an action's
+  `errorBoundary()` shows while the intercept is open, nothing runs.
 - It holds no segments, so every loader on the page re-runs whatever its
   `revalidate()` says, and the document cache never answers it.
 - If a later action on that page threw into its `errorBoundary()`, the
