@@ -97,6 +97,8 @@ export { runInterceptBoundaryTests } from "./intercept-boundary-scenario.js";
 export type { InterceptBoundaryScenarioOptions } from "./intercept-boundary-scenario.js";
 export { runRefreshLocationStateTests } from "./refresh-location-state-scenario.js";
 export type { RefreshLocationStateScenarioOptions } from "./refresh-location-state-scenario.js";
+export { runRefreshShallowStepTests } from "./refresh-shallow-step-scenario.js";
+export type { RefreshShallowStepScenarioOptions } from "./refresh-shallow-step-scenario.js";
 export type { ActionFailureScenarioOptions } from "./action-failure-scenario.js";
 export {
   expectBackOntoAStalePageShowsTheWrite,
@@ -163,6 +165,8 @@ export type { AsyncHandlesScenarioOptions } from "./async-handles-scenario.js";
 export { runHandlesCommitTests } from "./handles-commit-scenario.js";
 export { runVtBackTests } from "./vt-back-scenario.js";
 export type { VtBackScenarioOptions } from "./vt-back-scenario.js";
+export { runClientUrlsScrollTests } from "./client-urls-scroll-scenario.js";
+export type { ClientUrlsScrollScenarioOptions } from "./client-urls-scroll-scenario.js";
 export type { HandlesCommitScenarioOptions } from "./handles-commit-scenario.js";
 export { runHandlesOverlapTests } from "./handles-overlap-scenario.js";
 export type { HandlesOverlapScenarioOptions } from "./handles-overlap-scenario.js";

@@ -46,6 +46,15 @@ export const ActionStaleAddressLoader = createLoader(
   async () => actionStaleState().cart,
 );
 
+/**
+ * The product page's own route loader, which revalidates only when its entry
+ * is stale: the page under an open intercept shows what it read when it
+ * rendered until Back restores its entry and revalidates it.
+ */
+export const ActionStalePdpStaleLoader = createLoader(
+  async () => actionStaleState().cart,
+);
+
 /** The item modal's cart read. */
 export const ActionStaleItemLoader = createLoader(async () => {
   await wait(100);

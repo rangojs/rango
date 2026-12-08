@@ -1,5 +1,101 @@
 # Changelog
 
+## 0.38.2 (2026-12-06)
+
+### Fixed: an action's update reaches the page when an action sent before a navigation lands after it ([#1467](https://github.com/rangojs/rango/pull/1467))
+
+**Before.** Two server actions overlapped across a navigation: action A was
+sent from one page, a navigation committed (a link, a replace, a move inside an
+intercept), and action B was sent from the new page. When B answered first, it
+left its redraw to A, because A was still in flight. A then landed on a page
+the user had left, drew nothing and, when it called `keepClientCache()`, owed
+no refetch. B's write succeeded on the server, but the page kept its old data
+until something else redrew it. The same landing also cleared the pending
+consolidation of two actions sent from the new page, so the last of them drew
+only its own answer.
+
+**Now.** Overlapping actions are tracked per page they were sent from. An
+action sent from a page the user left no longer holds back or clears the redraw
+of actions sent from the page on screen: B draws its own answer when it lands,
+and actions of the same page still consolidate as before.
+
+### Fixed: Back after an instant-frame click lands where the page was left ([#1469](https://github.com/rangojs/rango/pull/1469))
+
+**Before.** A click to a `clientUrls()` route whose destination shows at once
+(its `loading()`, or an inline `<Suspense>`) replaced the page before the
+server answered. The browser then shortened the scroll to fit the frame, and
+the router saved the page's position only at the commit, after that. Back
+from the destination landed near the top: scrolled to 4302 on a long list,
+the position saved and restored was 799. A fully prefetched click, which
+commits with the frame, was not affected.
+
+**Now.** The position of the page being left is read the instant before the
+frame replaces it, and every save of that page (the commit, Back pressed while
+the frame shows, leaving the document) uses it until history moves. A frame
+given up with no commit (a click to a server route while it shows,
+`refresh()`, a redirect out of the group) puts the page back where it was.
+
+- With no frame on screen nothing changes: a navigation that keeps the page
+  until its commit (no boundary, a same-route link, an intercept) saves where
+  the user scrolled while waiting, as before.
+- Only with `<Html.ScrollRestoration>` mounted; without it the browser keeps
+  scroll, as before.
+
+### Fixed: an action's write shows in an open intercept the user moved within while it ran ([#1471](https://github.com/rangojs/rango/pull/1471))
+
+**Before.** A server action was sent from an open `intercept()` (a review
+sheet over a chat, say), and while it ran the user moved to another page of
+the same intercept: a shallow `navigate(..., { revalidate: false })`, a link,
+or Back and Forward between its entries. The same held when the intercept
+opened while the action ran. The action landed on a page the user had left,
+so it drew nothing, and the refetch it owed that page was dropped because an
+intercept was on screen. The intercept kept showing data from before the write
+until something else redrew it. Outside an intercept, the same order refetched
+the page.
+
+**Now.** The action refetches the intercept on screen once it lands, from the
+page the intercept was opened over. The intercept and the layouts around it
+re-run every loader and show the write; the page underneath stays as it was,
+the same nodes, until the intercept closes, and Back revalidates it.
+`useNavigation()` stays `idle`, and `useInterceptSource()` keeps reporting the
+same source. Two cases still refetch nothing: an intercept that shows an
+action's `errorBoundary()`, which stays on screen, and an intercept whose
+`when` no longer selects it, which is never replaced by the full page while
+the user is on it.
+
+### Fixed: the URL hooks no longer snap back to an earlier step when the user moves while an action's update is still loading ([#1472](https://github.com/rangojs/rango/pull/1472))
+
+**Before.** After a server action that landed on a page the user had left, the
+router refetched the page on screen in the background. If the user then moved
+without a request while that refetch was loading, a
+`navigate("?step=2", { revalidate: false })` from a wizard or a filter, its
+answer landed on the entry the user had left. `usePathname()` and
+`useSearchParams()` went back to the earlier step while the address bar showed
+the new one, and stayed there until the next navigation. Back's revalidation of
+a stale page did the same to the hooks. Inside an open `intercept()` the same
+order put an earlier step back in the intercept.
+
+**Now.** A background refetch draws only onto the history entry it started
+on. When the user moved, it draws nothing and runs again for the page then on
+screen, so the hooks keep matching the address bar and the action's write
+still shows there. Back's revalidation is dropped instead, and the page it was
+for revalidates the next time Back or Forward shows it.
+
+### Fixed: a refresh no longer undoes a step the user took while it was loading ([#1473](https://github.com/rangojs/rango/pull/1473))
+
+**Before.** While a `router.refresh()` was loading, or the refresh another
+tab's action starts, a step that sends no request on the same page, such as
+`navigate("?step=2", { revalidate: false })` from a wizard, aborted nothing.
+The refresh's answer then replaced the new history entry's URL with the one
+the refresh started on: the address bar, `usePathname()` and
+`useSearchParams()` all went back to the earlier step, and the user's step was
+lost.
+
+**Now.** A refresh commits only onto the history entry it started on. When the
+user moved, its answer commits nothing and the refresh runs again for the URL
+then on screen, so the step stays and the page still gets fresh data.
+`useNavigation()` stays `"loading"` until that second answer commits.
+
 ## 0.38.1 (2026-12-02)
 
 ### Fixed: a link inside an open intercept that changes only the search stays in the intercept ([#1463](https://github.com/rangojs/rango/pull/1463))

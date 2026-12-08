@@ -102,6 +102,12 @@ export interface ActionEntry {
   revalidationError?: unknown;
   /** Segment IDs that were revalidated by this action */
   revalidatedSegments: string[];
+  /**
+   * The page the action was sent from (startAction's `page`). Consolidation
+   * is scoped to it: an action sent from a page the user left neither holds
+   * back nor clears the consolidation of the page on screen.
+   */
+  page: string;
   /** Timestamp when action started */
   startedAt: number;
   /** Whether action processing is complete (may still be streaming) */
@@ -280,6 +286,8 @@ export interface EventController {
     args: unknown[],
     /** Originating history entry key; scopes location-state arbitration. */
     cohort?: string,
+    /** The page the action was sent from; scopes consolidation. Defaults to `cohort`. */
+    page?: string,
   ): ActionHandle;
   /** Abort every action in flight except `except` (an ActionHandle id). */
   abortAllActions(except?: string): void;
@@ -479,8 +487,11 @@ export interface EventController {
    */
   getUnsettledNavigation(): NavigationEntry | null;
   getInflightActions(): Map<string, ActionEntry>;
-  /** Whether any concurrent actions have occurred (shared across all handles) */
-  hadAnyConcurrentActions(): boolean;
+  /**
+   * Whether actions sent from `page` overlapped since its last action settled
+   * (shared by every handle of that page). Defaults to the keyless page.
+   */
+  hadAnyConcurrentActions(page?: string): boolean;
 }
 
 type LocationChangeController = Pick<EventController, "getState" | "subscribe">;
@@ -692,9 +703,36 @@ export function createEventController(
   // (history-state.ts clearLocationStateOnDocumentLoad).
   let interceptSource: string | null = null;
 
-  let hadAnyConcurrentActions = false;
+  // Consolidation state per page an action was sent from: whether actions of
+  // that page overlapped, and the segments they revalidated. Per page because
+  // an action that lands after the user left its page (navigated-away) clears
+  // its own page's state; a shared set let it wipe the record of a sibling on
+  // the page on screen that skipped its render (concurrent-skip) for a later
+  // lander's consolidation, and that write never reached the screen.
+  const pageConsolidation = new Map<
+    string,
+    { concurrent: boolean; segments: Set<string> }
+  >();
 
-  const concurrentRevalidatedSegments = new Set<string>();
+  function consolidationOf(page: string): {
+    concurrent: boolean;
+    segments: Set<string>;
+  } {
+    let state = pageConsolidation.get(page);
+    if (!state) {
+      state = { concurrent: false, segments: new Set() };
+      pageConsolidation.set(page, state);
+    }
+    return state;
+  }
+
+  /** Drop a page's consolidation state once no action of that page is in flight. */
+  function releaseConsolidation(page: string): void {
+    for (const a of inflightActions.values()) {
+      if (a.page === page) return;
+    }
+    pageConsolidation.delete(page);
+  }
 
   // Monotonic dispatch counter: every startAction() takes the next value
   // (private), so a larger sequence means the action was initiated later.
@@ -1047,6 +1085,7 @@ export function createEventController(
     actionId: string,
     args: unknown[],
     cohort?: string,
+    page: string = cohort ?? "",
   ): ActionHandle {
     const id = `${actionId}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     // Private to this handle: never exposed on the returned ActionHandle.
@@ -1079,11 +1118,12 @@ export function createEventController(
     // consolidation refetch omits every concurrently-revalidated segment id
     // from _rsc_segments, so the server re-ran gated loaders as "new-segment"
     // — bypassing revalidate(({ isAction }) => ...) on a plain GET (#675).
+    // Only actions sent from the same page count: see pageConsolidation.
     const hadConcurrent = [...inflightActions.values()].some(
-      (a) => !a.completed,
+      (a) => !a.completed && a.page === page,
     );
     if (hadConcurrent) {
-      hadAnyConcurrentActions = true;
+      consolidationOf(page).concurrent = true;
     }
 
     // useAction reports the latest call. Every earlier call that a reader of
@@ -1109,6 +1149,7 @@ export function createEventController(
       phase: "fetching",
       payload: args,
       revalidatedSegments: [],
+      page,
       startedAt: Date.now(),
     };
 
@@ -1162,12 +1203,8 @@ export function createEventController(
         // Free this cohort's arbitration once its last action has settled, so
         // a long-running action elsewhere cannot pin keys from a drained entry.
         releaseCohort();
-        // Check for consolidation
-        if (inflightActions.size === 0) {
-          // All actions done - reset tracking
-          hadAnyConcurrentActions = false;
-          concurrentRevalidatedSegments.clear();
-        }
+        // Every action of its page done: reset that page's tracking.
+        releaseConsolidation(page);
         notify();
         notifyAction(actionId);
       }, 100);
@@ -1236,7 +1273,8 @@ export function createEventController(
 
       recordRevalidatedSegments(segmentIds: string[]) {
         entry.revalidatedSegments.push(...segmentIds);
-        segmentIds.forEach((id) => concurrentRevalidatedSegments.add(id));
+        const { segments } = consolidationOf(page);
+        segmentIds.forEach((id) => segments.add(id));
       },
 
       claimLocationState(state: Record<string, unknown>) {
@@ -1268,12 +1306,11 @@ export function createEventController(
       },
 
       getRevalidatedSegments(): Set<string> {
-        return concurrentRevalidatedSegments;
+        return pageConsolidation.get(page)?.segments ?? new Set();
       },
 
       clearConsolidation() {
-        concurrentRevalidatedSegments.clear();
-        hadAnyConcurrentActions = false;
+        pageConsolidation.delete(page);
       },
 
       // Disposable: cleanup if not settled (e.g., error thrown without calling fail)
@@ -1285,6 +1322,7 @@ export function createEventController(
           // aborted individually rather than via abortAllActions).
           releaseCohort();
           inflightActions.delete(id);
+          releaseConsolidation(page);
           notify();
           notifyAction(actionId);
           return;
@@ -1320,8 +1358,7 @@ export function createEventController(
       entry.abort.abort();
       inflightActions.delete(id);
     }
-    hadAnyConcurrentActions = false;
-    concurrentRevalidatedSegments.clear();
+    pageConsolidation.clear();
     cohortArbitration.clear();
     notify();
     // Notify all action listeners directly by subscription ID.
@@ -1730,6 +1767,7 @@ export function createEventController(
     getCurrentNavigation: () => currentNavigation,
     getUnsettledNavigation: () => unsettledNavigation,
     getInflightActions: () => inflightActions,
-    hadAnyConcurrentActions: () => hadAnyConcurrentActions,
+    hadAnyConcurrentActions: (page = "") =>
+      pageConsolidation.get(page)?.concurrent ?? false,
   };
 }

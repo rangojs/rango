@@ -2,6 +2,10 @@
 
 import { startTransition } from "react";
 import { sameMountInstance } from "../router/substitute-pattern-params.js";
+import {
+  leavingEntry,
+  type LeavingEntry,
+} from "../browser/scroll-restoration.js";
 import type { ClientUrlPatterns } from "./types.js";
 import type { TransitionWhenFn } from "../types/segments.js";
 
@@ -29,6 +33,11 @@ export interface ClientUrlNavigationIntent {
    * destination presents urgently instead of in a transition lane.
    */
   readonly transitionGatedOff?: boolean;
+  /**
+   * The entry on screen at the click (null without <Html.ScrollRestoration>):
+   * the frame that replaces it pins its position (pinLeftScroll).
+   */
+  readonly leaving: LeavingEntry | null;
 }
 
 /** What the bridge needs to decide transition({ when }) at the swap. */
@@ -198,6 +207,7 @@ export function beginClientUrlNavigation(
     search: targetUrl.search,
     state,
     transitionGatedOff,
+    leaving: leavingEntry(),
   };
   group.intent = intent;
   group.setIntent(intent);

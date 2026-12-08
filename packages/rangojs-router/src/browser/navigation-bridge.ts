@@ -757,6 +757,13 @@ export function createNavigationBridge(
      * boundary the page shows (actionBoundaryAt), as the follow-up does: it
      * is this tab's own outcome, not a read another tab's write changed. A
      * refresh the app asks for renders it again.
+     *
+     * Commits only onto the history entry it started on. A shallow move
+     * during the request aborts nothing; its answer then commits nothing
+     * (partial-update.ts leftItsEntry) and the refresh runs again for the
+     * entry then on screen. The re-run starts before this transaction is
+     * disposed: its startNavigation aborts this one, so useNavigation() stays
+     * loading across both. Aborted (a navigation, Back) is not left.
      */
     async refresh(crossTab?: boolean): Promise<void> {
       const shown =
@@ -774,6 +781,7 @@ export function createNavigationBridge(
         window.location.href,
         { replace: true },
       );
+      const entry = store.getHistoryKey();
 
       try {
         // Refetch with empty segments to get everything fresh
@@ -790,6 +798,13 @@ export function createNavigationBridge(
           }),
           { type: "navigate", refresh: true, boundary: shown[at]?.id },
         );
+        if (
+          !tx.handle.completed &&
+          !tx.handle.signal.aborted &&
+          store.getHistoryKey() !== entry
+        ) {
+          await bridge.refresh(crossTab);
+        }
       } catch (error) {
         // Aborted or superseded: bail without rendering a boundary (see navigate()).
         if (

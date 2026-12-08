@@ -387,7 +387,22 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // snapshot, adopt rebuilds it in one object, the WeakMap reads drop their
 // object guard). By the owner's rule above: 57426B + 256B, rounded up to the
 // next 128B step.
-const ROUTER_CHUNK_GZIP_MAX = 56.375 * 1024;
+//
+// Raised 56.375KB -> 57KB on 2026-12-06 for two fixes, measured on
+// cloudflare-basic from main 14c0142 57669B: overlapping actions tracked per
+// page they were sent from 57752B (+83B; ActionCoordinator keyed by the
+// page's pathname and history key, so an action landing on a page the user
+// left neither holds back nor clears the redraw of the page on screen), and
+// Back after a clientUrls() frame landing where the page was left 57937B
+// (+268B; the history generation and the pinned scroll in
+// browser/scroll-restoration.ts, leavingEntry recorded at the click in
+// client-urls/navigation.ts, FrameScrollPin's getSnapshotBeforeUpdate in
+// client-urls/client-root.tsx). Together 58036B; the branch's fixtures add
+// 1B (58037B). None of it can load lazily: the coordinator runs on every
+// action, the generation moves on every history write, and the pin reads
+// scrollY in the commit that swaps a frame in. By the owner's rule above:
+// 58037B + 256B, rounded up to the next 128B step.
+const ROUTER_CHUNK_GZIP_MAX = 57 * 1024;
 const EAGER_MANIFEST_GZIP_MAX = 2 * 1024;
 
 const DEFAULT_APPS = [

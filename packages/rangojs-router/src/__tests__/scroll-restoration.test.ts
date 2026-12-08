@@ -10,6 +10,10 @@ import {
   handleNavigationEnd,
   ensureHistoryKey,
   handleTraversalStart,
+  handleNavigationStart,
+  leavingEntry,
+  pinLeftScroll,
+  restorePinnedScroll,
 } from "../browser/scroll-restoration.js";
 
 const SCROLL_STORAGE_KEY = "rsc-router-scroll-positions";
@@ -449,5 +453,160 @@ describe("scroll-restoration bfcache", () => {
     window.dispatchEvent(pageTransition("pageshow", true));
 
     expect(window.history.scrollRestoration).toBe("auto");
+  });
+});
+
+// An optimistic clientUrls() frame replaces the page before the navigation
+// commits, and the browser clamps scrollY to the shorter frame. ClientUrlsRoot
+// pins the left entry's position, read before that commit; these pin the
+// bookkeeping around it.
+describe("scroll-restoration pinned position of a left entry", () => {
+  const pageTransition = (type: string, persisted: boolean): Event =>
+    Object.assign(new Event(type), { persisted });
+
+  /** A click on entry A at 4302, then the frame's swap and its clamp. */
+  function frameOverA(): void {
+    currentKey = "A";
+    cleanup = initScrollRestoration({ getKey: () => currentKey });
+    setScrollY(4302);
+    pinLeftScroll(leavingEntry(), window.scrollY);
+    setScrollY(799);
+  }
+
+  it("the commit's save uses the pin, not the clamped scrollY", () => {
+    frameOverA();
+    handleNavigationStart();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+  });
+
+  it("holds while the user scrolls the frame", () => {
+    frameOverA();
+    setScrollY(120);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+  });
+
+  it("is dropped when the commit's push moves history", () => {
+    frameOverA();
+    handleNavigationStart();
+    currentKey = "B";
+    ensureHistoryKey();
+    setScrollY(50);
+    // Back to A: B saves live, A keeps what the commit saved.
+    currentKey = "A";
+    handleTraversalStart();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+    expect(getSavedScrollPosition("B")).toBe(50);
+  });
+
+  it("Back while the frame shows saves the left entry at the pin, then drops it", () => {
+    frameOverA();
+    currentKey = "Z";
+    handleTraversalStart();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+
+    // Forward back to A: a later save of A is live.
+    currentKey = "A";
+    handleNavigationEnd({ restore: true, committed: true });
+    setScrollY(300);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(300);
+  });
+
+  it("pagehide saves the pin and keeps it for a bfcache return", () => {
+    frameOverA();
+    window.dispatchEvent(pageTransition("pagehide", true));
+    expect(getSavedScrollPosition("A")).toBe(4302);
+
+    window.dispatchEvent(pageTransition("pageshow", true));
+    setScrollY(10);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+  });
+
+  it("is refused once history moved since the click (the commit came first)", () => {
+    currentKey = "A";
+    cleanup = initScrollRestoration({ getKey: () => currentKey });
+    setScrollY(4302);
+    const entry = leavingEntry();
+    handleNavigationStart();
+    currentKey = "B";
+    ensureHistoryKey();
+
+    pinLeftScroll(entry, 4302);
+    setScrollY(0);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("B")).toBe(0);
+    currentKey = "A";
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(0);
+  });
+
+  it("the first pin wins: a frame replacing a frame read the frame, not the entry", () => {
+    frameOverA();
+    pinLeftScroll(leavingEntry(), 799);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(4302);
+  });
+
+  it("a withdrawn frame scrolls the entry back to its pin and drops it", () => {
+    frameOverA();
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    restorePinnedScroll();
+    expect(scrollTo.mock.calls).toEqual([[0, 4302]]);
+
+    setScrollY(900);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(900);
+    restorePinnedScroll();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a withdrawal after history moved does not scroll", () => {
+    frameOverA();
+    currentKey = "Z";
+    handleTraversalStart();
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    restorePinnedScroll();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("a getKey shared by both entries does not keep the pin across the push", () => {
+    currentKey = "all";
+    cleanup = initScrollRestoration({ getKey: () => currentKey });
+    setScrollY(4302);
+    pinLeftScroll(leavingEntry(), 4302);
+    setScrollY(799);
+    handleNavigationStart();
+    expect(getSavedScrollPosition("all")).toBe(4302);
+
+    ensureHistoryKey();
+    setScrollY(60);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("all")).toBe(60);
+  });
+
+  it("does nothing without <Html.ScrollRestoration>", () => {
+    expect(leavingEntry()).toBeNull();
+    pinLeftScroll({ key: "k0", generation: 0 }, 4302);
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    restorePinnedScroll();
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    cleanup = initScrollRestoration({ getKey: () => currentKey });
+    setScrollY(5);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("k0")).toBe(5);
+  });
+
+  it("a click recorded before <Html.ScrollRestoration> remounted pins nothing", () => {
+    frameOverA();
+    const entry = leavingEntry();
+    cleanup?.();
+    cleanup = initScrollRestoration({ getKey: () => currentKey });
+    pinLeftScroll(entry, 4302);
+    setScrollY(799);
+    saveCurrentScrollPosition();
+    expect(getSavedScrollPosition("A")).toBe(799);
   });
 });

@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   startTransition,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
+import {
+  ensureHistoryKey,
+  getSavedScrollPosition,
+  initScrollRestoration,
+  saveCurrentScrollPosition,
+} from "../../browser/scroll-restoration.js";
 import {
   createLocationState,
   Outlet,
@@ -1389,6 +1396,138 @@ describe("client-declared intercept rendering", () => {
     );
     expect(result.getByTestId("group-child")).toBeDefined();
     expect(result.getByTestId("group-slot")).toBeDefined();
+  });
+});
+
+// The frame replaces the page before the navigation commits, and the browser
+// clamps scrollY to the shorter frame; the commit's save must not read that.
+// Each route here stands in for the clamp with a scrollTo in its layout
+// effect, which runs after the frame's DOM is in.
+describe("ClientUrlsRoot pins the left entry's scroll at the frame's swap", () => {
+  function clampsTo(y: number, text: string): () => ReactNode {
+    return function Clamped(): ReactNode {
+      useLayoutEffect(() => window.scrollTo(0, y), []);
+      return <p>{text}</p>;
+    };
+  }
+  function Index(): ReactNode {
+    return <p>Index</p>;
+  }
+  const definition = clientUrls(({ path }) => [
+    path("/", Index),
+    path("/items/:id", clampsTo(799, "Item")),
+    path("/about", clampsTo(300, "About")),
+  ]);
+  let key = "origin";
+  let disposeScroll: (() => void) | undefined;
+
+  beforeEach(() => {
+    key = "origin";
+    disposeScroll = initScrollRestoration({ getKey: () => key });
+  });
+  afterEach(() => {
+    disposeScroll?.();
+    window.scrollTo(0, 0);
+  });
+
+  const navigate = async (href: string, signal = new AbortController()) => {
+    let presentation: ReturnType<typeof beginClientUrlNavigation> = null;
+    await act(async () => {
+      presentation = beginClientUrlNavigation(new URL(href), signal.signal);
+    });
+    return presentation as ReturnType<typeof beginClientUrlNavigation>;
+  };
+  const savedOrigin = (): number | undefined => {
+    saveCurrentScrollPosition();
+    return getSavedScrollPosition("origin");
+  };
+
+  it("a save of the left entry while the frame shows uses the position read before the swap", async () => {
+    const result = render(
+      <ClientUrlsRoot definition={definition} routeId="client-route-0" />,
+    );
+    window.scrollTo(0, 4302);
+
+    await navigate("http://localhost/items/7");
+    expect(result.getByText("Item")).toBeDefined();
+    expect(window.scrollY).toBe(799);
+
+    expect(savedOrigin()).toBe(4302);
+    // The user scrolls the frame: the left entry's position does not move.
+    window.scrollTo(0, 120);
+    expect(savedOrigin()).toBe(4302);
+  });
+
+  it("a frame withdrawn with no commit brings the page back where it was", async () => {
+    const result = render(
+      <ClientUrlsRoot definition={definition} routeId="client-route-0" />,
+    );
+    window.scrollTo(0, 4302);
+    const abort = new AbortController();
+
+    await navigate("http://localhost/items/7", abort);
+    expect(window.scrollY).toBe(799);
+    await act(async () => abort.abort());
+
+    expect(result.getByText("Index")).toBeDefined();
+    expect(window.scrollY).toBe(4302);
+    // The pin is gone: the page on screen saves live again.
+    window.scrollTo(0, 4000);
+    expect(savedOrigin()).toBe(4000);
+  });
+
+  it("a frame that replaces a frame keeps the position read from the page", async () => {
+    render(<ClientUrlsRoot definition={definition} routeId="client-route-0" />);
+    window.scrollTo(0, 4302);
+    const first = new AbortController();
+
+    await navigate("http://localhost/items/7", first);
+    await act(async () => {
+      first.abort();
+      beginClientUrlNavigation(
+        new URL("http://localhost/about"),
+        new AbortController().signal,
+      );
+    });
+    expect(window.scrollY).toBe(300);
+
+    expect(savedOrigin()).toBe(4302);
+  });
+
+  it("a same-route navigation shows no frame and pins nothing", async () => {
+    const result = render(
+      <ClientUrlsRoot definition={definition} routeId="client-route-1" />,
+    );
+    window.scrollTo(0, 4302);
+
+    await navigate("http://localhost/items/8");
+    expect(result.getByText("Item")).toBeDefined();
+    window.scrollTo(0, 4400);
+
+    expect(savedOrigin()).toBe(4400);
+  });
+
+  it("after the canonical commit nothing scrolls back: history moved and the pin is gone", async () => {
+    const result = render(
+      <ClientUrlsRoot definition={definition} routeId="client-route-0" />,
+    );
+    window.scrollTo(0, 4302);
+    const presentation = await navigate("http://localhost/items/7");
+
+    // tx.commit: the save, the push, then the tree and the intent's clear.
+    expect(savedOrigin()).toBe(4302);
+    key = "destination";
+    ensureHistoryKey();
+    window.scrollTo(0, 0);
+    await act(async () => {
+      result.rerender(
+        <ClientUrlsRoot definition={definition} routeId="client-route-1" />,
+      );
+      presentation?.clear();
+    });
+
+    expect(result.getByText("Item")).toBeDefined();
+    expect(window.scrollY).toBe(0);
   });
 });
 

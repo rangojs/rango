@@ -1,19 +1,20 @@
 name: Hook lock
 
 # Required check. Fails when a PR touches a file listed in tools/hook-lock.json
-# unless the PR has the label "hook-lock: approved" (owner only) and its body
-# links the hooks design (rango-t84 or rango-d152). Every new push drops the label, so
-# an approval covers only the diff that was reviewed.
+# unless the PR has the label "hook-lock: approved" (owner only), added after
+# the head branch's latest push, and its body links the hooks design
+# (rango-t84 or rango-d152). A push after the label voids it: the owner
+# removes and re-adds it, so an approval covers only the diff that was
+# reviewed.
 #
-# pull_request_target runs with a write token and the BASE branch's workflow
-# and scripts. This job never checks out or executes PR code: it checks out the
-# base ref only, and reads the changed-file list, labels and body through the
-# API. Because the base's script and list are used, a PR cannot weaken the guard
-# it is evaluated by; the guard files are themselves in the locked list.
-# Passing PR text to the script goes through env vars and a JSON file, never
-# through shell interpolation.
+# Runs on pull_request with a read-only token and no secrets. The guard's
+# script and lock list come from the PR's base commit, never the PR, so a PR
+# cannot weaken the guard it is evaluated by; the guard files are themselves
+# in the locked list. PR text reaches the script through env vars and a JSON
+# file, never through shell interpolation. pull_request_target and
+# workflow_run are banned in this repo (tools/check-workflow-triggers.mjs).
 on:
-  pull_request_target:
+  pull_request:
     types:
       [
         opened,
@@ -31,7 +32,7 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
 
 jobs:
   hook-lock:
@@ -39,8 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Default ref for pull_request_target is the base branch: trusted code.
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -48,36 +51,41 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Drop the approval label on a new push
-        if: github.event.action == 'synchronize'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          # 404 means the label was not set.
-          gh api -X DELETE "repos/$REPO/issues/$PR/labels/hook-lock%3A%20approved" || true
-
       - name: Check the changed files against the lock
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
           # Old and new path, so a rename out of a locked path is seen.
           gh api --paginate "repos/$REPO/pulls/$PR/files" \
             --jq '.[] | .filename, (.previous_filename // empty)' | sort -u > files.txt
-          # Fresh labels, after the drop above.
           gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name' > labels.txt
           # The files API lists at most 3000 files; fail closed beyond that.
           if [ "$(wc -l < files.txt)" -ge 3000 ]; then
             echo "hook-lock: PR lists 3000+ files; cannot verify." >&2
             exit 1
           fi
+          # Server time the approval label was last added.
+          LABELED_AT=$(gh api --paginate "repos/$REPO/issues/$PR/events" \
+            --jq '.[] | select(.event == "labeled" and .label.name == "hook-lock: approved") | .created_at' \
+            | sort | tail -n 1)
+          # Server time of the head branch's latest push. A fork's pushes are
+          # not in this repo's activity: left empty, the check fails closed.
+          LAST_PUSH_AT=""
+          if [ "$HEAD_REPO" = "$REPO" ]; then
+            LAST_PUSH_AT=$(gh api "repos/$REPO/activity?ref=refs/heads/$HEAD_REF&per_page=100" \
+              --jq '[.[] | select(.activity_type != "branch_deletion") | .timestamp] | max // empty')
+          fi
           jq -n --rawfile files files.txt --rawfile labels labels.txt --arg body "$PR_BODY" \
+            --arg labeledAt "$LABELED_AT" --arg lastPushAt "$LAST_PUSH_AT" \
             '{changedFiles: ($files | split("\n") | map(select(. != ""))),
               labels: ($labels | split("\n") | map(select(. != ""))),
-              body: $body}' > input.json
+              body: $body,
+              labeledAt: (if $labeledAt == "" then null else $labeledAt end),
+              lastPushAt: (if $lastPushAt == "" then null else $lastPushAt end)}' > input.json
           node tools/check-hook-lock.mjs input.json

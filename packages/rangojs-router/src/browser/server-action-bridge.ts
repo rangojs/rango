@@ -84,6 +84,18 @@ export interface ServerActionBridgeConfigWithController extends ServerActionBrid
 }
 
 /**
+ * The page on screen as an action sees it: the pathname and the history
+ * entry's key. Every commit that is not a traversal mints a new key (push,
+ * replace, shallow, intercept), and Back/Forward restores the entry's own.
+ * Pathname, not store.path: an intercept changes the URL without changing
+ * store.path (/kanban -> /kanban/card/1). One identity for the navigated-away
+ * test and the action's consolidation scope, so the two cannot disagree.
+ */
+function pageOnScreen(): string {
+  return JSON.stringify([window.location.pathname, window.history.state?.key]);
+}
+
+/**
  * Merge an action's location-state payload into history.state, restricted to
  * the keys this action is entitled to write. claimLocationState enforces
  * last-initiated-wins for same-key concurrent writes (a later-initiated sibling
@@ -269,14 +281,18 @@ export function createServerActionBridge(
    * below), in the action lane (storeOnly, skipLoadingState:
    * useNavigation() stays idle).
    *
-   * - Never over an intercept: a request holding no segments drops the page
-   *   under it (match-result.ts buildMatchResult). Checked when it would run,
-   *   against the page then on screen; the debt is dropped there.
+   * - Over an intercept it names the intercept's source, still holding
+   *   nothing: the server renders the layouts and the slot whole, and the
+   *   page underneath is kept from the client's copy (wholeInterceptMatched).
+   *   Read when it runs, from the page then on screen. An action boundary
+   *   on an intercept entry drops the debt; an answer that is not an intercept
+   *   commits nothing (partial-update.ts).
    * - Never supersedes a navigation the user started: it waits for
    *   NavigationEntry.settled, then looks again. A navigation that failed
    *   keeps its error on screen, and the debt is dropped.
-   * - Runs again when it is left before its commit (a navigation, or an action
-   *   that started: leaveFollowUp), for the page then on screen.
+   * - Runs again when it is left before its commit (a navigation, a shallow
+   *   move, or an action that started: leaveFollowUp), for the page then on
+   *   screen.
    * - Holds the action error boundary the page shows (actionBoundaryAt): it
    *   is that action's outcome, which no GET reproduces, so the server
    *   renders every segment above it and nothing at or below it. With
@@ -294,15 +310,18 @@ export function createServerActionBridge(
     }
     const due = owed;
     owed = undefined;
-    if (store.getInterceptSourceUrl()) return;
+    const src = store.getInterceptSourceUrl();
     // The deepest action boundary the page shows: none (-1) refetches the
-    // page whole, the first segment (0) leaves nothing above it.
+    // page whole, the first segment (0) leaves nothing above it. Over an
+    // intercept any boundary drops the debt: no boundary is named on an
+    // intercept entry, as Back's revalidation of one names none.
     const shown =
       store.getCachedSegments(store.getHistoryKey())?.segments ?? [];
     const at = actionBoundaryAt(shown);
-    if (at === 0) return;
-    // Not on `due`: a run owed again (owed ??= due) looks again.
-    const held = { ...due, boundary: shown[at]?.id };
+    if (at === 0 || (src && at >= 0)) return;
+    // Not on `due`: a run owed again (owed ??= due) looks again, from the
+    // source then on screen.
+    const held = { ...due, boundary: shown[at]?.id, interceptSourceUrl: src };
     const generation = ++followUpsStarted;
     refetchRoute(held, {
       started: (handle) => (followUpRunning = { handle, due }),
@@ -337,13 +356,19 @@ export function createServerActionBridge(
   /**
    * Refetch the page on screen through a navigation transaction in the
    * action lane: the follow-up, and the hmr-missing and consolidation-needed
-   * repairs. Resolves with whether it started and the error of a loader
-   * that threw on it. Never starts while a navigation the user started may
-   * be superseded (unsettledUserNavigation): its startNavigation would
-   * abort it. A repair that cannot start is owed at the batch's
-   * end instead (finalizeAction). `run` (the follow-up's) is handed the
-   * refetch's navigation, and told once whether it ended left before its
-   * commit.
+   * repairs. Resolves with whether it started, whether the user moved off
+   * the history entry it started on, and the error of a loader that threw on
+   * it. Never starts while a navigation the user started may be superseded
+   * (unsettledUserNavigation): its startNavigation would abort it. A repair
+   * that cannot start, or whose entry the user left, is owed at the batch's
+   * end instead (finalizeAction); one that another navigation or refetch
+   * aborted on the same entry is not. `run` (the follow-up's) is handed the
+   * refetch's navigation, and told once whether it ended left.
+   *
+   * Moved: it did not commit and the store's history key differs from the
+   * one it started on: by a navigation, or by a shallow move, which aborts
+   * nothing and makes its commit drop (partial-update.ts leftItsEntry).
+   * Left, for the follow-up: moved, or aborted before its commit.
    */
   async function refetchRoute(
     opts: RefetchOptions = {},
@@ -351,9 +376,10 @@ export function createServerActionBridge(
       started(handle: NavigationHandle): void;
       ended(left: boolean): void;
     },
-  ): Promise<{ started: boolean; error?: Error }> {
-    if (unsettledUserNavigation()) return { started: false };
+  ): Promise<{ started: boolean; moved: boolean; error?: Error }> {
+    if (unsettledUserNavigation()) return { started: false, moved: false };
     const src = opts.interceptSourceUrl ?? null;
+    const entry = store.getHistoryKey();
     const navTx = createNavigationTransaction(
       store,
       eventController,
@@ -361,8 +387,10 @@ export function createServerActionBridge(
       { replace: true, skipLoadingState: true },
     );
     run?.started(navTx.handle);
+    let error: Error | undefined;
+    let moved = false;
     try {
-      const error = await fetchPartialUpdate(
+      error = await fetchPartialUpdate(
         window.location.href,
         opts.segments ?? [],
         false,
@@ -380,11 +408,14 @@ export function createServerActionBridge(
           boundary: opts.boundary,
         },
       );
-      return { started: true, error };
     } finally {
       navTx[Symbol.dispose]();
-      run?.ended(navTx.handle.signal.aborted && !navTx.handle.completed);
+      moved = !navTx.handle.completed && store.getHistoryKey() !== entry;
+      run?.ended(
+        !navTx.handle.completed && (navTx.handle.signal.aborted || moved),
+      );
     }
+    return { started: true, moved, error };
   }
 
   /**
@@ -404,19 +435,25 @@ export function createServerActionBridge(
     // Must use window.location (not store.path) because intercepts change URL
     // without changing store.path (e.g., /kanban -> /kanban/card/1)
     const actionStartPathname = window.location.pathname;
+    // The page the action was sent from; it scopes the action's
+    // consolidation (startAction).
+    const actionPage = pageOnScreen();
     // The page the action was sent from is no longer on screen: a navigation
     // committed since it started (the classifyActionOutcome rule). Its
     // response then commits nothing, and its exit owes the follow-up.
-    const navigatedSince = (): boolean =>
-      window.location.pathname !== actionStartPathname ||
-      window.history.state?.key !== locationKey;
+    const navigatedSince = (): boolean => pageOnScreen() !== actionPage;
     log("action start", { id, argsCount: args.length });
 
     // Start action in event controller - handles lifecycle tracking. The
     // current history key is the action's cohort: location-state arbitration is
     // scoped to it so a later action on a different entry cannot suppress this
     // one (and vice versa).
-    const handle = eventController.startAction(id, args, locationKey);
+    const handle = eventController.startAction(
+      id,
+      args,
+      locationKey,
+      actionPage,
+    );
     // Whether the action's response carried the keepClientCache() directive.
     // Set when the response arrives; gates the deferred invalidation below.
     let keepCache = false;
@@ -439,7 +476,8 @@ export function createServerActionBridge(
     let actionFinalized = false;
     // Set where the action navigates to its redirect's target.
     let redirected = false;
-    // Set where its repair refetch could not start (refetchRoute).
+    // Set where its repair refetch could not start or the user moved off its
+    // entry (refetchRoute).
     let repairOwed = false;
     // R5: the redirect fetches its page after every write so far, so the
     // batch's debt is cleared as it starts, not at the action's exit: a
@@ -479,11 +517,11 @@ export function createServerActionBridge(
             owed = { actionId: id, action: whenAction };
           }
         }
-        // A repair that could not start is owed at the batch's end when an
-        // action of the batch wrote. The repair runs whatever this action's
-        // keepClientCache(), so a keep action that lands last discharges a
-        // directive-free sibling's consolidation; a lone keep action owes
-        // nothing.
+        // A repair that could not start, or whose entry the user left, is owed
+        // at the batch's end when an action of the batch wrote. The repair runs whatever
+        // this action's keepClientCache(), so a keep action that lands last
+        // discharges a directive-free sibling's consolidation; a lone keep
+        // action owes nothing.
         if (repairOwed && batchWrote) {
           owed = { actionId: id, action: whenAction };
         }
@@ -920,12 +958,11 @@ export function createServerActionBridge(
       const scenario = classifyActionOutcome({
         handleId: handle.id,
         inflightActions: eventController.getInflightActions(),
-        hadAnyConcurrentActions: eventController.hadAnyConcurrentActions(),
+        hadAnyConcurrentActions:
+          eventController.hadAnyConcurrentActions(actionPage),
         revalidatedSegments: handle.getRevalidatedSegments(),
-        actionStartPathname,
-        currentPathname: window.location.pathname,
-        actionStartLocationKey: locationKey,
-        currentLocationKey: window.history.state?.key,
+        page: actionPage,
+        currentPage: pageOnScreen(),
         reconciledSegmentCount: fullSegments.length,
         matchedCount: matched.length,
       });
@@ -979,7 +1016,7 @@ export function createServerActionBridge(
             action: whenAction,
           });
           revalidationError = repair.error;
-          repairOwed = !repair.started;
+          repairOwed = !repair.started || repair.moved;
           break;
         }
 
@@ -1005,7 +1042,7 @@ export function createServerActionBridge(
             action: whenAction,
           });
           revalidationError = repair.error;
-          repairOwed = !repair.started;
+          repairOwed = !repair.started || repair.moved;
           break;
         }
 

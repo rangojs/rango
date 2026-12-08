@@ -1,12 +1,21 @@
 "use client";
 
-import { useAction, useLoader, useNavigation } from "@rangojs/router/client";
+import {
+  useAction,
+  useInterceptSource,
+  useLoader,
+  useNavigation,
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "@rangojs/router/client";
 import {
   ActionStaleAddressLoader,
   ActionStaleCartDefaultLoader,
   ActionStaleCartLoader,
   ActionStaleCountLoader,
   ActionStaleFillLoader,
+  ActionStalePdpStaleLoader,
   ActionStalePlainLoader,
 } from "./action-stale.defs.js";
 import {
@@ -36,6 +45,45 @@ function ActionStaleActionResult() {
   return <p data-testid="as-action-result">{String(result ?? "")}</p>;
 }
 
+// The address as usePathname() and useSearchParams() read it, a shallow
+// step to the next ?step (router.push with revalidate: false: no request),
+// counted from the address bar so two clicks in one task make two steps,
+// and router.refresh().
+function ActionStaleAddress() {
+  const pathname = usePathname();
+  const [searchParams] = useSearchParams();
+  const router = useRouter();
+  const search = searchParams.toString();
+  return (
+    <div>
+      <p data-testid="as-address">
+        {search ? `${pathname}?${search}` : pathname}
+      </p>
+      <button
+        type="button"
+        data-testid="as-step"
+        onClick={() => {
+          const step = Number(
+            new URLSearchParams(window.location.search).get("step") ?? 0,
+          );
+          void router.push(`${window.location.pathname}?step=${step + 1}`, {
+            revalidate: false,
+          });
+        }}
+      >
+        Next step, shallow
+      </button>
+      <button
+        type="button"
+        data-testid="as-refresh"
+        onClick={() => void router.refresh()}
+      >
+        Refresh
+      </button>
+    </div>
+  );
+}
+
 export function ActionStaleBar() {
   const { data: cart } = useLoader(ActionStaleCartLoader);
   const { data: plain } = useLoader(ActionStalePlainLoader);
@@ -49,6 +97,7 @@ export function ActionStaleBar() {
       <p data-testid="as-cart-runs">{cart.runs}</p>
       <p data-testid="as-plain">{plain}</p>
       <ActionStaleActionResult />
+      <ActionStaleAddress />
       <button
         data-testid="as-add-first"
         onClick={() => run(() => addToActionStaleCart("first", 500))}
@@ -120,7 +169,39 @@ export function ActionStaleAddressValue() {
   return <p data-testid="as-cart-address">{`address:${data}`}</p>;
 }
 
+// The product page's own loader, revalidated only when its entry is stale.
+export function ActionStalePdpStaleValue() {
+  const { data } = useLoader(ActionStalePdpStaleLoader);
+  return <p data-testid="as-pdp-stale">{`pdp:${data}`}</p>;
+}
+
 export function ActionStaleFillValue() {
   const { data } = useLoader(ActionStaleFillLoader);
   return <p data-testid="as-fill">{`fill:${data}`}</p>;
+}
+
+// Inside the item intercept: the page it was opened over as
+// useInterceptSource() reports it, the ?step on screen, and a shallow move to
+// another step (router.replace with revalidate: false: no request).
+export function ActionStaleModalControls() {
+  const source = useInterceptSource();
+  const [searchParams] = useSearchParams();
+  const router = useRouter();
+  return (
+    <div>
+      <p data-testid="as-modal-source">{source ?? "none"}</p>
+      <p data-testid="as-modal-step">{searchParams.get("step") ?? "none"}</p>
+      <button
+        type="button"
+        data-testid="as-modal-shallow"
+        onClick={() =>
+          void router.replace(`${window.location.pathname}?step=shallow`, {
+            revalidate: false,
+          })
+        }
+      >
+        Next step, shallow
+      </button>
+    </div>
+  );
 }

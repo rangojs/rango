@@ -597,11 +597,36 @@ export function createPartialUpdater(
     signal: AbortSignal | undefined,
     tx: BoundTransaction,
     mode: UpdateMode = { type: "navigate" },
+    // A retry keeps the key of the request it retries (not on PartialUpdater).
+    historyKeyAtStart: string = store.getHistoryKey(),
   ): Promise<Error | undefined> {
     const segmentState = store.getSegmentState();
     const url = targetUrl || window.location.href;
 
-    const historyKeyAtStart = store.getHistoryKey();
+    // A commit meant for the entry on screen (an action-lane refetch, a
+    // stale revalidation, a refresh) lands only on the history entry it
+    // started on. A move that sends no request (a shallow navigation) aborts
+    // nothing, so the commit checks here: committed, it would set the store's
+    // URL and key, and the location the URL hooks read, back to the entry the
+    // user left (a refresh also writes that URL over the moved entry's). Read
+    // right before each commit; the caller tells this drop from the others by
+    // the same key (server-action-bridge.ts refetchRoute `moved`,
+    // navigation-bridge.ts refresh).
+    const leftItsEntry = (): boolean => {
+      if (
+        mode.type !== "action" &&
+        mode.type !== "stale-revalidation" &&
+        !(mode.type === "navigate" && mode.refresh)
+      ) {
+        return false;
+      }
+      const now = store.getHistoryKey();
+      if (now === historyKeyAtStart) return false;
+      debugLog(
+        `[Browser] Background commit: history key changed (${historyKeyAtStart} -> ${now}), dropped`,
+      );
+      return true;
+    };
 
     const interceptSourceUrl = mode.interceptSourceUrl;
     const boundary = mode.boundary;
@@ -678,24 +703,20 @@ export function createPartialUpdater(
       },
     ): boolean =>
       tx.transitionGatedOff ??
-      // A stale revalidation the user navigated away from is discarded after
-      // the render (history-key check below): its predicate must not run.
-      ((mode.type === "stale-revalidation" &&
-        store.getHistoryKey() !== historyKeyAtStart) ||
-        decideCommitGatedOff(store, segmentsToCommit, whenKind, {
-          to: () => ({
-            url,
-            params: metadata.params ?? mergeSegmentParams(segmentsToCommit),
-            routeName: metadata.routeName,
-            state: tx.traversal
-              ? addLocationState(window.history.state, metadata.locationState)
-              : buildHistoryState(tx.state, undefined, metadata.locationState),
-          }),
-          action:
-            mode.type === "action"
-              ? { ...mode.action, id: mode.actionId }
-              : undefined,
-        }));
+      decideCommitGatedOff(store, segmentsToCommit, whenKind, {
+        to: () => ({
+          url,
+          params: metadata.params ?? mergeSegmentParams(segmentsToCommit),
+          routeName: metadata.routeName,
+          state: tx.traversal
+            ? addLocationState(window.history.state, metadata.locationState)
+            : buildHistoryState(tx.state, undefined, metadata.locationState),
+        }),
+        action:
+          mode.type === "action"
+            ? { ...mode.action, id: mode.actionId }
+            : undefined,
+      });
 
     const targetCache =
       mode.type === "navigate" && mode.targetCacheSegments?.length
@@ -791,6 +812,22 @@ export function createPartialUpdater(
     }
 
     if (redirected(payload.metadata)) return;
+
+    // An action-lane refetch from an intercept's source (the follow-up, a
+    // repair) re-renders the intercept on screen. An answer that is not an
+    // intercept (its `when` no longer selects it) would commit the full page
+    // under the entry's intercept key while the user is on the intercept:
+    // nothing commits, and the refetch is not left, so nothing is owed again.
+    if (
+      mode.type === "action" &&
+      interceptSourceUrl &&
+      !hasActiveInterceptSlots(payload.metadata?.slots)
+    ) {
+      debugLog("[Browser] Action refetch: answer is not an intercept; dropped");
+      return;
+    }
+    // Checked again before each commit below: the render awaits.
+    if (leftItsEntry()) return;
 
     if (payload.metadata?.isPartial) {
       // Held nothing, answered as an intercept: the page it lands over stays
@@ -904,6 +941,7 @@ export function createPartialUpdater(
         debugLog(
           "[Browser] No changes - all revalidations returned false, keeping existing UI",
         );
+        if (leftItsEntry()) return;
         tx.commit(matchedIds, existingSegments, {
           metadata: payload.metadata,
           treeless: true,
@@ -980,7 +1018,15 @@ export function createPartialUpdater(
           `[Browser] HMR detected: Missing ${missingCount} segments. Refetching all...`,
         );
 
-        return fetchPartialUpdate(url, [], true, signal, tx, mode);
+        return fetchPartialUpdate(
+          url,
+          [],
+          true,
+          signal,
+          tx,
+          mode,
+          historyKeyAtStart,
+        );
       }
 
       if (signal?.aborted) {
@@ -1077,7 +1123,15 @@ export function createPartialUpdater(
           !waited?.isPartial ||
           missingIds(matchedIds, reconciled.segments).length > 0
         ) {
-          return fetchPartialUpdate(url, [], true, signal, tx, mode);
+          return fetchPartialUpdate(
+            url,
+            [],
+            true,
+            signal,
+            tx,
+            mode,
+            historyKeyAtStart,
+          );
         }
       } else if (holes) {
         config.fill?.flush();
@@ -1187,6 +1241,7 @@ export function createPartialUpdater(
       ) {
         return;
       }
+      if (leftItsEntry()) return;
       const cachedHandleData = readCachedHandleData?.();
       const { scroll: navScroll } = tx.commit(
         heldIds,
@@ -1202,16 +1257,6 @@ export function createPartialUpdater(
       );
       // After tx.commit(): the handle stream belongs to the entry it made.
       if (waited) config.fill?.handles(waited);
-
-      if (mode.type === "stale-revalidation") {
-        const historyKeyNow = store.getHistoryKey();
-        if (historyKeyNow !== historyKeyAtStart) {
-          debugLog(
-            `[Browser] Stale revalidation: history key changed (${historyKeyAtStart} -> ${historyKeyNow}), skipping UI update`,
-          );
-          return;
-        }
-      }
 
       debugLog("[partial-update] updating document");
 
@@ -1363,6 +1408,7 @@ export function createPartialUpdater(
         debugLog("[Browser] Ignoring stale navigation (aborted before commit)");
         return;
       }
+      if (leftItsEntry()) return;
 
       const fullUpdateServerState = payload.metadata?.locationState;
       const { scroll: fullScroll } = tx.commit(segmentIds, segments, {
@@ -1390,18 +1436,12 @@ export function createPartialUpdater(
       }
       if (mode.type === "stale-revalidation") {
         await rawStreamComplete;
-        // Mirror the partial branch's history-key staleness guard (above): the
-        // await above is a real async suspension, so the user may have navigated
-        // away while this background revalidation was draining. Dropping a late
-        // full-update here prevents it from clobbering the freshly committed UI
-        // of the page the user moved to.
-        const historyKeyNow = store.getHistoryKey();
-        if (historyKeyNow !== historyKeyAtStart) {
-          debugLog(
-            `[Browser] Stale revalidation (full update): history key changed (${historyKeyAtStart} -> ${historyKeyNow}), skipping UI update`,
-          );
-          return;
-        }
+        // Checked again for the tree: the await above is a real async
+        // suspension, so the user may have navigated away while this
+        // background revalidation was draining. Dropping a late full-update
+        // here prevents it from clobbering the freshly committed UI of the
+        // page the user moved to.
+        if (leftItsEntry()) return;
         if (process.env.NODE_ENV !== "production") {
           auditTreeCause("stale-revalidation");
         }

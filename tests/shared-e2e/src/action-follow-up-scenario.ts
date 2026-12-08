@@ -23,11 +23,15 @@ import { waitForShellHydration } from "./shell-request.js";
  * race in (server-action-bridge.ts followUp): an action owes the page on
  * screen one whole, stale refetch when it did not land there, the last exit
  * of the batch runs it after the navigation the user started, and it runs
- * again for the page then on screen when a navigation leaves it before its
- * commit. Covered here: failed actions, keepClientCache(), a navigation that
+ * again for the page then on screen when a navigation or a shallow move
+ * leaves it before its commit (a shallow move never lets its answer put the
+ * URL hooks back on an earlier step). Covered here: failed actions,
+ * keepClientCache(), a navigation that
  * fails, a held transition() navigation, a `prefetch: false` fill,
- * Back/Forward, intercepts, and the document cache, which never answers a
- * stale request (two cached pages, s-maxage=60, keyed per test by ?k).
+ * Back/Forward, intercepts (the follow-up of one refetches it from its
+ * source, after a shallow move or a link inside it too), and the document
+ * cache, which never answers a stale request (two cached pages, s-maxage=60,
+ * keyed per test by ?k).
  * Fixture: action-stale.tsx in each app (as-cart-default is a layout loader
  * with no revalidate() that reads the cart: only a whole refetch shows the
  * write there); both apps call this from a dev and a (production) describe.
@@ -50,6 +54,50 @@ function isFollowUpOf(path: string): (request: Request) => boolean {
       request.headers()["x-rango-prefetch"] === undefined
     );
   };
+}
+
+/** Marks elements so a later check can tell an update in place from a remount. */
+async function markKept(page: Page, ...testIds: string[]): Promise<void> {
+  for (const id of testIds) {
+    await page
+      .getByTestId(id)
+      .evaluate((el) => el.setAttribute("data-e2e-kept", "1"));
+  }
+}
+
+/** The elements markKept marked are still the ones on screen. */
+async function expectKept(page: Page, ...testIds: string[]): Promise<void> {
+  for (const id of testIds) {
+    await expect(page.getByTestId(id), `${id} kept`).toHaveAttribute(
+      "data-e2e-kept",
+      "1",
+    );
+  }
+}
+
+/** The ?step of each follow-up of `path` sent from now on ("none" without one). */
+function recordFollowUpSteps(page: Page, path: string): string[] {
+  const steps: string[] = [];
+  const isFollowUp = isFollowUpOf(path);
+  page.on("request", (request) => {
+    if (!isFollowUp(request)) return;
+    steps.push(new URL(request.url()).searchParams.get("step") ?? "none");
+  });
+  return steps;
+}
+
+/**
+ * Two shallow steps (as-step) in one task, so both land while a follow-up
+ * sent before them is still out.
+ */
+async function twoQuickSteps(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const step = document.querySelector<HTMLButtonElement>(
+      '[data-testid="as-step"]',
+    )!;
+    step.click();
+    step.click();
+  });
 }
 
 async function back(page: Page): Promise<void> {
@@ -472,11 +520,12 @@ export function runActionFollowUpTests(
     ).toContain("/action-stale/pdp");
   });
 
-  test("an action whose intercept opened during its flight runs no follow-up, and Back revalidates the page underneath", async ({
+  test("an action whose intercept opened during its flight follows up the intercept, and Back revalidates the page underneath", async ({
     page,
   }) => {
     test.setTimeout(60000);
     const sent = await openProductPage(page, options);
+    await markKept(page, "as-pdp");
 
     // The action writes 800 ms in; the intercept answers after 100 ms.
     await page.getByTestId("as-add-last").click();
@@ -486,21 +535,201 @@ export function runActionFollowUpTests(
       true,
     );
 
+    // The follow-up refetches the intercept from the product page: the
+    // modal and the layouts show the write, the page underneath stays.
     await waitForSettled(page);
-    await expect(page.getByTestId("as-item")).toHaveText("item:0");
-    await expect(page.getByTestId("as-cart")).toHaveText("cart:0");
-    await expect(page.getByTestId("as-pdp")).toBeVisible();
-
-    // Closing the intercept restores the entry the action marked stale: its
-    // revalidation re-runs the cart loader, which revalidates when stale.
-    await back(page);
-    await expect(page.getByTestId("as-modal")).toHaveCount(0);
+    await expect(page.getByTestId("as-item")).toHaveText("item:1");
     await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
-    await expect(page.getByTestId("as-pdp")).toBeVisible();
+    await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
+    await expectKept(page, "as-pdp");
+    await expect(
+      page.getByTestId("as-pdp-stale"),
+      "the page underneath keeps what its own loader read",
+    ).toHaveText("pdp:0");
+    await expect(page.getByTestId("as-modal-source")).toHaveText(
+      "/action-stale/pdp",
+    );
     expect(
       followUps(sent).map((entry) => entry.path),
-      "no follow-up while the intercept is on screen",
+      "one follow-up, of the intercept",
+    ).toEqual(["/action-stale/item"]);
+
+    // Closing the intercept restores the entry the action marked stale: its
+    // revalidation re-runs the page's own loader, which revalidates when
+    // stale. The layout's cart already shows the write from the follow-up, so
+    // only this loader proves the revalidation.
+    await back(page);
+    await expect(page.getByTestId("as-modal")).toHaveCount(0);
+    await expect(page.getByTestId("as-pdp-stale")).toHaveText("pdp:1");
+    await expect(page.getByTestId("as-pdp")).toBeVisible();
+  });
+
+  test("a shallow move inside an open intercept during an action shows the write", async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    const sent = await openProductPage(page, options);
+    await page.getByTestId("as-to-item").click();
+    await expect(page.getByTestId("as-modal")).toBeVisible();
+    await expect(page.getByTestId("as-modal-source")).toHaveText(
+      "/action-stale/pdp",
+    );
+    await markKept(page, "as-pdp", "as-modal");
+    // Before the action and the move, so it sees the whole follow-up. The
+    // move's own transition stays pending while the action's runs, so the
+    // record opens with the move's loading and idle.
+    await recordNavigationStates(page, "as-modal");
+
+    // The action, sent from the intercept, writes 800 ms in. The shallow
+    // move replaces the entry with no request during its flight.
+    await page.getByTestId("as-add-last").click();
+    await page.getByTestId("as-modal-shallow").click();
+    await expect(page.getByTestId("as-modal-step")).toHaveText("shallow");
+    expect(await isPending(page), "the move is inside the flight").toBe(true);
+    expect(
+      navigations(sent, "/action-stale/item"),
+      "the move sends no request",
+    ).toHaveLength(1);
+
+    await waitForSettled(page);
+    await expect(page.getByTestId("as-item")).toHaveText("item:1");
+    await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
+    await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
+    await expectKept(page, "as-pdp", "as-modal");
+    await expect(page).toHaveURL(/\/action-stale\/item\?step=shallow$/);
+    await expect(page.getByTestId("as-modal-step")).toHaveText("shallow");
+    await expect(page.getByTestId("as-modal-source")).toHaveText(
+      "/action-stale/pdp",
+    );
+    await expect(page.getByTestId("as-navigation")).toHaveText("idle");
+    const seen = await readNavigationStates(page);
+    expect(
+      seen.slice(seen.findIndex(({ state }) => state === "idle") + 1),
+      "useNavigation() stays idle through the follow-up",
     ).toEqual([]);
+    expect(
+      seen.every(({ shown }) => shown),
+      "the intercept stays on screen throughout",
+    ).toBe(true);
+    const [followUp] = followUps(sent);
+    expect(followUp?.path, "the follow-up refetches the intercept").toBe(
+      "/action-stale/item",
+    );
+    expect(followUps(sent), "one follow-up").toHaveLength(1);
+  });
+
+  test("two quick shallow steps inside an open intercept while its follow-up is in flight keep the URL hooks on the address bar", async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    await openProductPage(page, options);
+    await page.getByTestId("as-to-item").click();
+    await expect(page.getByTestId("as-modal")).toBeVisible();
+    const steps = recordFollowUpSteps(page, "/action-stale/item");
+    const followUpSent = page.waitForRequest(
+      isFollowUpOf("/action-stale/item"),
+      { timeout: 10000 },
+    );
+
+    // The action, sent from the intercept, writes 800 ms in. A step during
+    // its flight leaves its page, so its exit owes the follow-up, which
+    // re-runs the layout's 300 ms cart loader: two more steps as soon as its
+    // request is out, before it answers.
+    await page.getByTestId("as-add-last").click();
+    await page.getByTestId("as-step").click();
+    await expect(page).toHaveURL(/\/action-stale\/item\?step=1$/);
+    expect(await isPending(page), "the step is inside the flight").toBe(true);
+    await followUpSent;
+    await twoQuickSteps(page);
+    await expect(page).toHaveURL(/\/action-stale\/item\?step=3$/);
+
+    // A follow-up's commit shows the write; the hooks read the address bar.
+    await expect(page.getByTestId("as-item")).toHaveText("item:1");
+    await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
+    await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
+    await expect(page.getByTestId("as-address")).toHaveText(
+      "/action-stale/item?step=3",
+    );
+    await expect(page.getByTestId("as-modal-step")).toHaveText("3");
+    await expect(page).toHaveURL(/\/action-stale\/item\?step=3$/);
+    await expect(page.getByTestId("as-modal-source")).toHaveText(
+      "/action-stale/pdp",
+    );
+    await expect(page.getByTestId("as-navigation")).toHaveText("idle");
+    await expect
+      .poll(() => steps, "it runs again for the last step")
+      .toEqual(["1", "3"]);
+  });
+
+  test("two quick shallow steps while the follow-up is in flight keep the URL hooks on the address bar", async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    await openProductPage(page, options);
+    const steps = recordFollowUpSteps(page, "/action-stale/other");
+    const followUpSent = page.waitForRequest(
+      isFollowUpOf("/action-stale/other"),
+      { timeout: 10000 },
+    );
+
+    // The action writes 800 ms in; the other page answers after 300 ms and
+    // commits during the flight. Its follow-up re-runs the page's 300 ms
+    // handler and the layout's 300 ms cart loader: two steps as soon as its
+    // request is out, before it answers.
+    await page.getByTestId("as-add-last").click();
+    await page.getByTestId("as-to-other").click();
+    await waitForShown(page, "as-other");
+    expect(await isPending(page), "the page commits during the flight").toBe(
+      true,
+    );
+    await followUpSent;
+    await twoQuickSteps(page);
+    await expect(page).toHaveURL(/\/action-stale\/other\?step=2$/);
+
+    // A follow-up's commit shows the write; the hooks read the address bar.
+    await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
+    await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
+    await expect(page.getByTestId("as-address")).toHaveText(
+      "/action-stale/other?step=2",
+    );
+    await expect(page).toHaveURL(/\/action-stale\/other\?step=2$/);
+    await expect(page.getByTestId("as-navigation")).toHaveText("idle");
+    await expect
+      .poll(() => steps, "it runs again for the last step")
+      .toEqual(["none", "2"]);
+  });
+
+  test("a link inside an open intercept during an action, then the follow-up shows the write", async ({
+    page,
+  }) => {
+    test.setTimeout(60000);
+    const sent = await openProductPage(page, options);
+    await page.getByTestId("as-to-item").click();
+    await expect(page.getByTestId("as-modal")).toBeVisible();
+    await markKept(page, "as-pdp");
+
+    // The action writes 800 ms in. The link to another search stays in the
+    // intercept and commits during the flight, from a read before the write.
+    await page.getByTestId("as-add-last").click();
+    await page.getByTestId("as-modal-to-step").click();
+    await expect(page.getByTestId("as-modal-step")).toHaveText("link");
+    expect(await isPending(page), "the link commits during the flight").toBe(
+      true,
+    );
+
+    await waitForSettled(page);
+    await expect(page.getByTestId("as-item")).toHaveText("item:1");
+    await expect(page.getByTestId("as-cart")).toHaveText("cart:1");
+    await expect(page.getByTestId("as-cart-default")).toHaveText("default:1");
+    await expectKept(page, "as-pdp");
+    await expect(page.getByTestId("as-modal-source")).toHaveText(
+      "/action-stale/pdp",
+    );
+    const [, link, followUp] = navigations(sent, "/action-stale/item");
+    expect(link?.stale, "the link is a normal request").toBe(false);
+    expect(followUp?.whole && followUp.stale, "the follow-up after it").toBe(
+      true,
+    );
   });
 
   test("Back out of an intercept while its action is in flight shows the action's result and the write on the page underneath", async ({

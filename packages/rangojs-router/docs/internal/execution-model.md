@@ -99,7 +99,8 @@ route entry is skipped (`router/segment-resolution/revalidation.ts`), and
 layouts and the slot back. That is what every redirect followed as a
 navigation sends (an action's, a navigation's, a `prefetch: false` fill's),
 and a Back/Forward revalidation of an entry whose handles were pending, a
-retry, and the dev HMR refetch. The browser keeps the page
+retry, the dev HMR refetch, and an action's follow-up while an intercept is
+open (After a Server Action, R4). The browser keeps the page
 the answer lands over, as the server lists it for a request that holds it
 (`wholeInterceptMatched`, applied in `browser/partial-update.ts` and
 `browser/rsc-router.tsx`). That page keeps its handle pushes and its last
@@ -188,6 +189,23 @@ location state and dropping its intercept marks
 in the middle of a navigation: reloading its URL, by a document load or a
 refresh, renders the main page. Pinned by the `intercept-boundary` e2e (both
 apps, dev and production).
+
+A refresh commits only onto the history entry it started on, by the rule R6
+gives an action's follow-up. A shallow move (`revalidate: false`) during its
+request sends no request and aborts nothing, so `fetchPartialUpdate`
+(`browser/partial-update.ts` `leftItsEntry`) compares the store's history key
+at the refresh's start with the key at its commit; on a mismatch the answer
+commits nothing (no history write, no store write, no location, no tree), and
+`refresh` runs again for the URL then on screen. Committed, the answer would
+replace the moved entry's URL with the one the refresh started on, and
+`usePathname()` / `useSearchParams()` with it. The re-run starts before the
+left refresh's transaction is disposed, so `useNavigation()` stays `loading`
+until the re-run commits. A navigation or a Back/Forward aborts a refresh, as
+before: nothing runs again. A hash-only move keeps the history key (the key
+excludes the hash), so it is outside the check. Pinned by
+`navigation-bridge-refresh-shallow.test.ts`, `partial-update.test.ts` ("a
+background commit whose entry the user left") and the `refresh-shallow-step`
+e2e (both apps, dev and production).
 
 ### 5) Prefetch, then fill (`prefetch: false`, `prefetch: "intent"`)
 
@@ -2432,6 +2450,32 @@ skipped. Pinned by `src/__tests__/popstate-cached-restore.test.tsx`,
 `src/__tests__/scroll-restoration.test.ts` and the `vt-back` e2e (both apps,
 dev and production).
 
+That restore is only as good as the position the forward navigation saved
+for the page it left. A forward navigation saves it at its commit
+(`handleNavigationStart` in `tx.commit()`), which is right while the page is
+on screen until then: a user who keeps scrolling during a 400 ms request is
+saved where they stopped. A `clientUrls()` frame breaks that: it replaces the
+page at the click, before the commit, and the browser clamps `scrollY` to the
+shorter frame, so the commit used to save the clamped value and Back landed
+near the top. So the click records the entry it leaves and the history
+generation (`leavingEntry()`, a counter `scroll-restoration.ts` moves on
+every push, replace and traversal), and `ClientUrlsRoot` reads `scrollY` in
+`getSnapshotBeforeUpdate` of the commit that swaps in the frame, before any
+DOM change, and pins it to that entry (`pinLeftScroll`). Every save of the
+pinned key uses the pin until history moves: the commit, `handleTraversalStart`
+when Back is pressed while the frame shows, and `pagehide` (which keeps it,
+for a bfcache return). A pin is refused when history moved since the click (a
+fully prefetched click commits first), and the first one stands when a frame
+replaces a frame. A frame given up with no commit (an abort, a click that
+leaves the group, `refresh()`, a redirect out of the group) scrolls the page
+back to the pin before paint (`restorePinnedScroll`). With no frame there is
+no pin; without `<Html.ScrollRestoration>` nothing is recorded, and the
+browser keeps scroll. Pinned by `src/__tests__/scroll-restoration.test.ts`,
+`src/__tests__/client-urls-frame-scroll.test.tsx`,
+`src/client-urls/__tests__/client-root.test.tsx`,
+`src/testing/__tests__/client-urls-frame-scroll.test.tsx` and the
+`client-urls-scroll` e2e (both apps, dev and production).
+
 An entry that shows an action's error boundary is restored holding only the
 ids above it, and its revalidation holds the boundary: it is the action's
 outcome, which no GET reproduces (After a Server Action, R4 and the R2
@@ -2497,11 +2541,17 @@ change (see Contract Change Process).
   committed and is only streaming or filling owes nothing: the action's own
   response re-rendered its page, so a user who stayed gets no extra request.
   A repair refetch (`hmr-missing`, `consolidation-needed`) that cannot start
-  because a user navigation is still open (R4) is owed at the batch's end
-  instead, whenever an action of the batch wrote: a `keepClientCache()`
+  because a user navigation is still open (R4), or whose history entry the
+  user left before its commit (R6), is owed at the batch's end instead, whenever an action of the batch wrote: a `keepClientCache()`
   action that lands last still discharges a directive-free sibling's
   consolidation, and a lone `keepClientCache()` action owes nothing.
-- **R4. One per batch, after the user, never on an intercept.** The follow-up
+  Consolidation is scoped to the page an action was sent from, its pathname
+  and history key (`pageOnScreen` in `browser/server-action-bridge.ts`, the
+  identity the navigated-away test uses): an action sent from a page the user
+  left never holds back the render of an action sent from the page on screen
+  (`concurrent-skip`), and its navigated-away landing clears only its own
+  page's record (`pageConsolidation` in `browser/event-controller.ts`).
+- **R4. One per batch, after the user, from an intercept's source.** The follow-up
   runs once, when the last action in flight exits (the action fence drops,
   `browser/action-fence.ts`). It waits for the navigation the user started to
   settle: until it commits, and after its commit while its `prefetch: false`
@@ -2539,22 +2589,50 @@ change (see Contract Change Process).
   refresh, hold the boundary by the same rule (the R2 table below). It commits
   with kind `action` (in a transition unless `transition({ when })` gates it
   off), and `useNavigation().state` stays `idle`. If an intercept is on screen
-  when it would run, the debt is dropped. A request that holds no segments gets
-  only the layouts and the slot back (`router/match-result.ts`
-  `buildMatchResult`). Leaving the intercept with Back restores the page
-  underneath and sends it a stale revalidation (R1 marked the entry stale),
-  which takes an action's defaults ("Revalidation Contract" below), so the
-  layout loaders above the intercept show the write. Leaving it with a link
-  sends no stale revalidation.
+  when it runs, it refetches the intercept from its source and still holds no
+  segments. The request names the source as the page it comes from
+  (`interceptSourceUrl`, as the `hmr-missing` repair does), so the server
+  resolves the intercept again. Every layout and the slot render whole, the
+  intercept's handler and every loader on it included, and no `revalidate()`
+  predicate runs. The server never renders the page under an intercept
+  (Intercept request, above), so the answer lists only the layouts and the
+  slot (`router/match-result.ts` `buildMatchResult`). The browser keeps the
+  page the answer lands over (`wholeInterceptMatched`, applied in
+  `browser/partial-update.ts`), with its last render and handle pushes, as
+  after an action sent from inside the intercept. That page shows the write
+  once the intercept closes. Back restores it and sends it a stale
+  revalidation (R1 marked its entry stale), which takes an action's defaults
+  ("Revalidation Contract" below), so its loaders show the write. A link to
+  it sends none. Two cases drop the debt. The first is an action error
+  boundary on screen while the intercept is open: the follow-up names no
+  boundary on an intercept entry, as Back's revalidation does not, and the
+  whole render would take the error off screen one round trip after it
+  appeared. An error segment keeps only its boundary's id, so the follow-up
+  cannot tell a layout's boundary, which the answer re-renders, from one of
+  the page underneath, which the answer keeps: any boundary drops it. The
+  second is an answer that is not an intercept (its `when` no longer selects it): an
+  action-lane refetch from an intercept's source commits only an intercept
+  answer, so the view never turns into the full page while the user is on it.
 - **R5. A redirect** navigates. It owes nothing, and it clears the batch's
   debt. An action still in flight owes again at its own exit if the page moved
   under it.
-- **R6. It runs again** when a user navigation or a Back/Forward supersedes it
-  before its commit, this time for the page that commits (R4 applies again). An
-  action that starts before it commits aborts it, because its request may
+- **R6. It runs again** when the user leaves the history entry it started on
+  before its commit, this time for the entry then on screen (R4 applies
+  again). A navigation or a Back/Forward supersedes it. A shallow move
+  (`revalidate: false`) sends no request and supersedes nothing, so the commit
+  checks: a background commit lands only on the entry it started on. It
+  compares the store's history key at its start with the key at its commit
+  (`fetchPartialUpdate` in `browser/partial-update.ts`); on a mismatch it
+  commits nothing (no store write, no location, no tree) and counts as left
+  (`moved` from `refetchRoute` in `browser/server-action-bridge.ts`).
+  Committed, it would set the store's URL and history key and the URL hooks
+  back to the entry the user left while the address bar shows the new one.
+  An action that starts before it commits aborts it, because its request may
   predate that action's write, and that batch's end owes it again. A
   navigation it waited for that fails drops the debt, and the error stays on
-  screen.
+  screen. Back's stale revalidation and the stale-prefetch revalidation take
+  the same check and are dropped on a mismatch: the entry keeps its stale mark
+  (R1), so the next Back or Forward onto it revalidates it.
 - **R7. A navigation during an action is ordinary.** Prefetches are served, and
   a click's request carries no `_rsc_stale`. A click without a prefetch skips
   the HTTP cache. Back restores from the history cache and revalidates; while

@@ -33,6 +33,7 @@ vi.mock("../browser/scroll-restoration.js", () => ({
   handleTraversalStart: vi.fn(),
   ensureHistoryKey: vi.fn(),
   getHistoryStateKey: vi.fn(() => "k"),
+  leavingEntry: vi.fn(() => null),
 }));
 
 import { createNavigationBridge } from "../browser/navigation-bridge";

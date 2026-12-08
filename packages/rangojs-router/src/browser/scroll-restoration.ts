@@ -81,6 +81,32 @@ let customGetKey: GetScrollKeyFunction | null = null;
 let displayedKey: string | null = null;
 
 /**
+ * Moves whenever the entry on screen changes as far as the router knows: a
+ * push or replace (ensureHistoryKey), a traversal's event and its restore. A
+ * position read for an entry under an older generation no longer describes
+ * it.
+ */
+let historyGeneration = 0;
+
+/**
+ * The entry a navigation leaves, recorded at its click: its scroll key and
+ * the history generation it was on screen under.
+ */
+export interface LeavingEntry {
+  readonly key: string;
+  readonly generation: number;
+}
+
+/**
+ * Position of the entry an optimistic clientUrls() frame replaced, read the
+ * instant before the frame's commit removed its DOM (pinLeftScroll). The
+ * browser clamps scrollY to the shorter frame, so from then on the live value
+ * is the frame's, not the entry's: every save of the pinned key uses this
+ * until history moves.
+ */
+let pinned: (LeavingEntry & { readonly y: number }) | null = null;
+
+/**
  * Generate a unique key for the current history entry.
  * Uses history.state.key if available, otherwise generates and stores a new one.
  */
@@ -181,6 +207,9 @@ export function initScrollRestoration(options?: {
     savedScrollPositions = {};
     scrollKeyOrder = [];
     displayedKey = null;
+    // historyGeneration is never reset: a LeavingEntry recorded before this
+    // cleanup must not match a generation counted after the next init.
+    pinned = null;
   };
 }
 
@@ -189,7 +218,53 @@ export function initScrollRestoration(options?: {
  * Maintains bounded size by evicting oldest entries when the limit is exceeded.
  */
 export function saveCurrentScrollPosition(): void {
-  saveScrollPosition(getScrollKey(), window.scrollY);
+  const key = getScrollKey();
+  saveScrollPosition(key, positionOf(key));
+}
+
+/** The pinned position for `key` while history has not moved, else scrollY. */
+function positionOf(key: string): number {
+  return pinned !== null &&
+    pinned.key === key &&
+    pinned.generation === historyGeneration
+    ? pinned.y
+    : window.scrollY;
+}
+
+/**
+ * The entry on screen, for a navigation to record at its click. Null without
+ * <Html.ScrollRestoration>: the browser owns scroll then, and nothing pins.
+ */
+export function leavingEntry(): LeavingEntry | null {
+  if (!initialized) return null;
+  return { key: getScrollKey(), generation: historyGeneration };
+}
+
+/**
+ * Pin the left entry's position, read before an optimistic frame's commit
+ * replaced it. Refused once history moved since the click (the canonical
+ * commit came first: a fully prefetched click), and while a pin stands (a
+ * frame replacing a frame keeps the first, the only one read from the entry).
+ */
+export function pinLeftScroll(entry: LeavingEntry | null, y: number): void {
+  if (!initialized || entry === null) return;
+  if (entry.generation !== historyGeneration || pinned !== null) return;
+  pinned = { key: entry.key, generation: entry.generation, y };
+}
+
+/**
+ * A frame withdrawn with no commit (an abort, or a navigation that left the
+ * group) puts the left entry back on screen: scroll it back to its pinned
+ * position, before paint, and drop the pin so live saves resume.
+ */
+export function restorePinnedScroll(): void {
+  const pin = pinned;
+  if (pin === null) return;
+  pinned = null;
+  if (pin.generation !== historyGeneration || pin.key !== getScrollKey()) {
+    return;
+  }
+  window.scrollTo(0, pin.y);
 }
 
 function saveScrollPosition(key: string, y: number): void {
@@ -392,8 +467,10 @@ export function handleTraversalStart(): void {
   // A key shared with the destination (a getKey that collapses entries, e.g.
   // by pathname) keeps the destination's saved position.
   if (displayedKey !== null && displayedKey !== getScrollKey()) {
-    saveScrollPosition(displayedKey, window.scrollY);
+    saveScrollPosition(displayedKey, positionOf(displayedKey));
   }
+  // History moved: a pin, used above, no longer describes the entry left.
+  historyMoved();
 }
 
 /**
@@ -472,4 +549,10 @@ export function ensureHistoryKey(): void {
 /** Mints the current entry's key if missing and records it as displayed. */
 function trackDisplayedEntry(): void {
   displayedKey = getScrollKey();
+  historyMoved();
+}
+
+function historyMoved(): void {
+  historyGeneration++;
+  pinned = null;
 }
