@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.3 (2026-12-10)
 
-### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it
+### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it ([#1474](https://github.com/rangojs/rango/pull/1474))
 
 **Before.** When two server actions on one page overlapped, the router
 refreshed the page once both answered. If the user clicked a link while that
