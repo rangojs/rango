@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it
+
+**Before.** When two server actions on one page overlapped, the router
+refreshed the page once both answered. If the user clicked a link while that
+refresh was rendering, the action call rejected with `AbortError: Navigation
+aborted`, although the action had succeeded on the server. Under
+`useActionState` or a form action, the route's error boundary showed.
+
+**Now.** The action resolves with its value and the navigation goes ahead. A
+refresh that fails for a real reason still rejects the action as before.
+
 ## 0.38.2 (2026-12-06)
 
 ### Fixed: an action's update reaches the page when an action sent before a navigation lands after it ([#1467](https://github.com/rangojs/rango/pull/1467))

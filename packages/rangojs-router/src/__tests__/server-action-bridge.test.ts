@@ -1825,6 +1825,60 @@ describe("server-action-bridge follow-up", () => {
     await expect(second).resolves.toBe("two");
   });
 
+  it("an action resolves with its value when a navigation aborts its repair as the repair renders", async () => {
+    const t = setup();
+    const first = t.act("hash#first");
+    const second = t.act("hash#second");
+    await t.respond(0, saved("one"));
+    await expect(first).resolves.toBe("one");
+    await t.respond(1, saved("two"));
+    for (let i = 0; i < 5; i++) await t.flush();
+    expect(t.refetches()).toHaveLength(1);
+
+    // The consolidation repair's render is still running when the user
+    // clicks: the click aborts the repair inside its render.
+    t.renderTree.mockImplementationOnce(() => new Promise(() => {}));
+    t.answerRefetch(0);
+    for (let i = 0; i < 3; i++) await t.flush();
+    expect(t.renderTree).toHaveBeenCalledTimes(1);
+    t.navigate("/other");
+
+    await expect(second).resolves.toBe("two");
+
+    // The same for the hmr-missing repair: matched names a segment neither
+    // the response nor the cache holds.
+    const h = setup();
+    const call = h.act();
+    h.renderTree.mockImplementationOnce(() => new Promise(() => {}));
+    await h.respond(0, {
+      metadata: { ...answer, matched: ["L0", "R0", "R1"] },
+      returnValue: { ok: true, data: "saved" },
+    });
+    for (let i = 0; i < 5; i++) await h.flush();
+    expect(h.refetches()).toHaveLength(1);
+    h.answerRefetch(0);
+    for (let i = 0; i < 3; i++) await h.flush();
+    h.navigate("/other");
+
+    await expect(call).resolves.toBe("saved");
+  });
+
+  it("an action rejects when its repair fails as it renders", async () => {
+    const t = setup();
+    const first = t.act("hash#first");
+    const second = t.act("hash#second");
+    await t.respond(0, saved("one"));
+    await expect(first).resolves.toBe("one");
+    await t.respond(1, saved("two"));
+    for (let i = 0; i < 5; i++) await t.flush();
+
+    const failure = new Error("render failed");
+    t.renderTree.mockImplementationOnce(() => Promise.reject(failure));
+    t.answerRefetch(0);
+
+    await expect(second).rejects.toBe(failure);
+  });
+
   it("follows up a thrown action whose page the user left", async () => {
     const t = setup();
     const failure = new Error("out of stock");
