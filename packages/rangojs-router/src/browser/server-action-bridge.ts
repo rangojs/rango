@@ -368,7 +368,8 @@ export function createServerActionBridge(
    * Moved: it did not commit and the store's history key differs from the
    * one it started on: by a navigation, or by a shallow move, which aborts
    * nothing and makes its commit drop (partial-update.ts leftItsEntry).
-   * Left, for the follow-up: moved, or aborted before its commit.
+   * Left, for the follow-up: moved, or aborted before its commit. An abort
+   * resolves, never rejects: the caller's action already succeeded.
    */
   async function refetchRoute(
     opts: RefetchOptions = {},
@@ -408,6 +409,12 @@ export function createServerActionBridge(
           boundary: opts.boundary,
         },
       );
+    } catch (thrown) {
+      // Superseded by a navigation or another refetch. Every abort point of
+      // fetchPartialUpdate returns except its render race, which rejects, and
+      // a decode that fails after the abort rejects with its own error; so
+      // check the signal, as navigation-bridge.ts's navigate does.
+      if (!navTx.handle.signal.aborted) throw thrown;
     } finally {
       navTx[Symbol.dispose]();
       moved = !navTx.handle.completed && store.getHistoryKey() !== entry;
