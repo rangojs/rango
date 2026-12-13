@@ -51,6 +51,19 @@ describe("toNetworkError", () => {
     expect(result).toBeInstanceOf(NetworkError);
   });
 
+  it("wraps a TypeError('network error') as NetworkError (Chromium, an answer cut mid-way)", () => {
+    const err = new TypeError("network error");
+    const result = toNetworkError(err, ctx);
+    expect(result).toBeInstanceOf(NetworkError);
+    expect(result!.cause).toBe(err);
+  });
+
+  it("leaves a TypeError that only mentions a network error alone", () => {
+    expect(
+      toNetworkError(new TypeError("cannot read network error code"), ctx),
+    ).toBeNull();
+  });
+
   it("wraps a DOMException with name 'NetworkError'", () => {
     const err = new DOMException("network failure", "NetworkError");
     const result = toNetworkError(err, ctx);

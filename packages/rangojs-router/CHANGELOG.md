@@ -34,6 +34,16 @@ could not be read, the page kept showing the data from before the first.
 **Now.** The page is refetched once in the background and shows the first
 action's update.
 
+### Fixed: an answer cut mid-way shows Connection Error in Chrome
+
+**Before.** When the connection dropped while the server was still sending its
+answer, Chrome's error was not recognised as a network failure. A navigation
+showed the "Internal Server Error" screen, and a server action rejected with
+the browser's `TypeError: network error`. Safari's error was recognised.
+
+**Now.** Both are a lost connection: the navigation shows the Connection Error
+screen, and the action rejects with an error whose `name` is `"NetworkError"`.
+
 ## 0.38.3 (2026-12-10)
 
 ### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it ([#1474](https://github.com/rangojs/rango/pull/1474))

@@ -242,14 +242,17 @@ export function isNetworkError(error: unknown): boolean {
     return true;
   }
 
-  // TypeError from fetch() when network fails (e.g., "Failed to fetch")
+  // TypeError from fetch(), or from reading its body, when the network fails
   if (error instanceof TypeError) {
     const message = error.message.toLowerCase();
     return (
       message.includes("failed to fetch") ||
       message.includes("network request failed") ||
       message.includes("networkerror") ||
-      message.includes("load failed")
+      message.includes("load failed") ||
+      // Chromium, for a body cut mid-way: the whole message, so an app's own
+      // TypeError about a network error is not taken for one.
+      message === "network error"
     );
   }
 

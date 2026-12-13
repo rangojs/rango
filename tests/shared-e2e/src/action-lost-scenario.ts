@@ -4,9 +4,11 @@ import {
   test,
   type BrowserContext,
   type Page,
+  type Request,
   type Route,
 } from "@playwright/test";
 import { expectConsole } from "./console-guard.js";
+import { cutAnswers } from "./cut-answer.js";
 import { waitForShellHydration } from "./shell-request.js";
 
 /**
@@ -16,7 +18,7 @@ import { waitForShellHydration } from "./shell-request.js";
  * to the nearest <ErrorBoundary>. The router's full-page Connection Error
  * screen shows only for an error nobody handled, and never over a page the
  * user moved to. An earlier action that left its render to the lost one shows
- * its write. Fixture: ActionLostControls in action-boundary.client.tsx in
+ * its write. An answer cut mid-way counts as lost, for a navigation too. Fixture: ActionLostControls in action-boundary.client.tsx in
  * each app, on /action-boundary/page; both apps call this from a dev and a
  * (production) describe.
  */
@@ -117,6 +119,42 @@ export function runActionLostTests(options: ActionLostScenarioOptions): void {
       await page.getByTestId(button).click();
       await expect(connectionError(page)).toBeVisible();
       await expect(page.getByTestId("ab-page")).toHaveCount(0);
+    });
+  }
+
+  for (const [what, button, match, logged] of [
+    [
+      "an action with no catch",
+      "ab-lost-void",
+      (request: Request) => !!request.headers()["rsc-action"],
+      [],
+    ],
+    [
+      "a navigation",
+      "ab-to-other",
+      (request: Request) => request.url().includes("_rsc_partial"),
+      [/Network error during navigation/],
+    ],
+  ] as const) {
+    test(`${what} whose answer is cut mid-way shows the Connection Error screen`, async ({
+      page,
+      context,
+    }) => {
+      await open(context, page);
+      const stop = await cutAnswers(page, match);
+      try {
+        expectConsole(page, {
+          allow: [
+            /\[RootErrorBoundary\]/,
+            /Error reading tracking stream/,
+            ...logged,
+          ],
+        });
+        await page.getByTestId(button).click();
+        await expect(connectionError(page)).toBeVisible();
+      } finally {
+        stop();
+      }
     });
   }
 
