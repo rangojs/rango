@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: an action lost on the network keeps the page when your code catches the error
+
+**Before.** When a server action's request or its answer was lost on the
+network, the router replaced the whole page with its Connection Error screen,
+even when the component caught the error. Typed text and an open intercept
+were gone, and the screen could also cover a page the user had moved to since.
+
+**Now.** The call rejects with the error (`error.name` is `"NetworkError"`)
+and the page stays for your `catch` to show a message:
+
+```tsx
+try {
+  await saveComment(text);
+} catch {
+  setError("Could not confirm the comment was saved. Check your connection.");
+}
+```
+
+A `<form action>`, `useActionState` or `useTransition` action shows the
+nearest `<ErrorBoundary>`. The Connection Error screen still shows when nobody
+handles the error, and never over another page. Code that reads the error only
+from `useAction()` still gets that screen: add a `catch` to the call.
+
+### Fixed: an action's update shows when the action it overlapped with fails
+
+**Before.** Two actions overlapped on one page. The first saved and left its
+redraw to the second. When the second was lost on the network, or its answer
+could not be read, the page kept showing the data from before the first.
+
+**Now.** The page is refetched once in the background and shows the first
+action's update.
+
 ## 0.38.3 (2026-12-10)
 
 ### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it ([#1474](https://github.com/rangojs/rango/pull/1474))

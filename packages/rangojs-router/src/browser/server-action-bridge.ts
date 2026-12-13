@@ -23,6 +23,7 @@ import {
 } from "./segment-reconciler.js";
 import { startTransition } from "react";
 import { liveHandleDataForCache } from "./navigation-store.js";
+import type { NetworkError } from "../errors.js";
 import type {
   EventController,
   ActionHandle,
@@ -52,7 +53,10 @@ import {
 } from "./response-adapter.js";
 import { mergeLocationState } from "./history-state.js";
 import { stampLocationState } from "./react/location-state-shared.js";
-import { classifyActionOutcome } from "./action-coordinator.js";
+import {
+  classifyActionOutcome,
+  consolidationSegments,
+} from "./action-coordinator.js";
 import { revalidationErrorOf } from "../decode-loader-results.js";
 import { getAppVersion } from "./app-version.js";
 import { writePartialParams } from "./wire-protocol.js";
@@ -344,13 +348,48 @@ export function createServerActionBridge(
    * action's write, and its commit could land after the action's own,
    * moving data on screen backwards. Through the controller, so
    * the navigation it started stops being current.
+   * `forGood`: a root error screen takes the page, and the follow-up's commit
+   * would replace it. Its end then owes nothing (`ended` sees a newer
+   * generation).
    */
-  function leaveFollowUp(): void {
+  function leaveFollowUp(forGood = false): void {
     const running = followUpRunning;
     const current = eventController.getCurrentNavigation();
     if (!running || current?.abort !== running.handle.abort) return;
-    owed ??= running.due;
+    if (forGood) followUpsStarted++;
+    else owed ??= running.due;
     eventController.abortNavigation(true);
+  }
+
+  /**
+   * R2: the page each lost action was sent from, by the error its call
+   * rejected with. Set with the first one; weak, as the error of a call that
+   * handled it never comes back.
+   */
+  let lostActions: WeakMap<object, { page: string; url: string }> | undefined;
+
+  /**
+   * Draw the root error screen for a lost action nobody handled: the window
+   * reports the object its call rejected with as an unhandled rejection, or
+   * as an error where React's standalone startTransition took the rejection.
+   */
+  function onUnhandled(event: Event): void {
+    const error =
+      (event as PromiseRejectionEvent).reason ?? (event as ErrorEvent).error;
+    const action = lostActions!.get(error);
+    // One screen per call: a promise with two branches reports it twice.
+    if (!lostActions!.delete(error) || pageOnScreen() !== action!.page) return;
+    leaveFollowUp(true);
+    emitNetworkError(onUpdate, eventController, error, action!.url);
+  }
+
+  function watchLostAction(error: NetworkError, page: string, url: string) {
+    if (!lostActions) {
+      lostActions = new WeakMap();
+      window.addEventListener("unhandledrejection", onUnhandled);
+      window.addEventListener("error", onUnhandled);
+    }
+    lostActions.set(error, { page, url });
   }
 
   /**
@@ -461,6 +500,15 @@ export function createServerActionBridge(
       locationKey,
       actionPage,
     );
+    // This action among the others of its page, as the coordinator reads them.
+    const pageActions = () => ({
+      handleId: handle.id,
+      inflightActions: eventController.getInflightActions(),
+      hadAnyConcurrentActions:
+        eventController.hadAnyConcurrentActions(actionPage),
+      revalidatedSegments: handle.getRevalidatedSegments(),
+      page: actionPage,
+    });
     // Whether the action's response carried the keepClientCache() directive.
     // Set when the response arrives; gates the deferred invalidation below.
     let keepCache = false;
@@ -484,7 +532,7 @@ export function createServerActionBridge(
     // Set where the action navigates to its redirect's target.
     let redirected = false;
     // Set where its repair refetch could not start or the user moved off its
-    // entry (refetchRoute).
+    // entry (refetchRoute), and where it failed before it could start one.
     let repairOwed = false;
     // R5: the redirect fetches its page after every write so far, so the
     // batch's debt is cleared as it starts, not at the action's exit: a
@@ -524,7 +572,7 @@ export function createServerActionBridge(
             owed = { actionId: id, action: whenAction };
           }
         }
-        // A repair that could not start, or whose entry the user left, is owed
+        // A repair that did not run, or whose entry the user left, is owed
         // at the batch's end when an action of the batch wrote. The repair runs whatever
         // this action's keepClientCache(), so a keep action that lands last
         // discharges a directive-free sibling's consolidation; a lone keep
@@ -721,13 +769,7 @@ export function createServerActionBridge(
           operation: "action",
         });
         if (networkError) {
-          handle.fail(networkError);
-          emitNetworkError(
-            onUpdate,
-            eventController,
-            networkError,
-            segmentState.currentUrl,
-          );
+          watchLostAction(networkError, actionPage, segmentState.currentUrl);
           throw networkError;
         }
         throw error;
@@ -963,12 +1005,7 @@ export function createServerActionBridge(
 
       // Classify the post-reconciliation scenario
       const scenario = classifyActionOutcome({
-        handleId: handle.id,
-        inflightActions: eventController.getInflightActions(),
-        hadAnyConcurrentActions:
-          eventController.hadAnyConcurrentActions(actionPage),
-        revalidatedSegments: handle.getRevalidatedSegments(),
-        page: actionPage,
+        ...pageActions(),
         currentPage: pageOnScreen(),
         reconciledSegmentCount: fullSegments.length,
         matchedCount: matched.length,
@@ -1167,6 +1204,10 @@ export function createServerActionBridge(
       // failed decode) is the action's error, for useAction as for the
       // caller. A no-op for an aborted or already-settled action.
       handle.fail(error);
+      // Earlier actions of the page skipped their render for this one, and
+      // none is left to consolidate: the batch's end shows their writes.
+      repairOwed ||=
+        !navigatedSince() && !!consolidationSegments(pageActions());
       throw error;
     } finally {
       // The single deferred invalidation + fence release for this action. Runs

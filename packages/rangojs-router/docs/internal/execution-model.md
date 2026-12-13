@@ -2081,7 +2081,10 @@ Here is how each hook gets there:
   handed over, in the one place they all pass through
   (`network-error-handler.ts` `emitErrorToBoundary`, which takes the
   controller): a navigation, back/forward or refresh that fails, a redirect
-  loop, a `prefetch: false` fill that fails and an action's network error.
+  loop, a `prefetch: false` fill that fails and a lost action whose error
+  nobody handled (R2 of "After a Server Action: Which Page Gets the Write").
+  A lost action whose error the app handled draws no error tree, so the
+  source stays.
   The error tree is the root, so it replaces the whole page, the page under
   an intercept included; the location stays the entry history is on. An
   error boundary the server renders inside the tree (a segment that threw,
@@ -2184,7 +2187,10 @@ Here is how each hook gets there:
   that ends an action arrives with the action's revalidated tree (S9). A
   failure's idle arrives with its error screen; while a `<form action>` is
   pending, React entangles the error tree's transition with it, so
-  `loading` lasts until the action ends and the error screen commits.
+  `loading` lasts until the action ends and the error screen commits. A lost
+  action is the exception: its call has ended, and whether a screen follows
+  depends on its caller (R2 below), so its `idle` does not wait for one and
+  may show for a frame over the page it was sent from.
 
 - `location` is the page on screen until the next page shows; `pendingUrl` is
   the page being fetched. The controller's location moves when a navigation
@@ -2534,6 +2540,18 @@ change (see Contract Change Process).
   already aborted the other actions (the abort runs before the render) and is
   dropped the same way. Only a boundary dropped at the early check aborts
   nothing, so a live `useAction()` result survives it.
+  An action lost on the network has no response to commit. Its call rejects
+  with a `NetworkError`, `useAction()` records it, and the page stays: whoever
+  catches the error shows it. The router draws its root error screen only when
+  nobody did, which it learns from the window: that same error object reaches
+  `unhandledrejection`, or `error`, where React's standalone `startTransition`
+  reports a rejection (`watchLostAction` in `browser/server-action-bridge.ts`).
+  Under `<form action>`, `useActionState` and `useTransition`, React throws the
+  error at the nearest client error boundary instead, the router's root one
+  last, and no window event follows. The screen obeys the rule above: for an
+  action whose page the user left, nothing is drawn. It is the last word on
+  the page, so it ends a follow-up that is running, whose commit would replace
+  it.
 - **R3. A follow-up is owed.** At its exit, an action that R1 applies to, and
   that did not redirect, owes the follow-up in two cases: the page on screen
   is not the page it was sent from, or a navigation the user started has not
@@ -2545,6 +2563,11 @@ change (see Contract Change Process).
   user left before its commit (R6), is owed at the batch's end instead, whenever an action of the batch wrote: a `keepClientCache()`
   action that lands last still discharges a directive-free sibling's
   consolidation, and a lone `keepClientCache()` action owes nothing.
+  The same holds for a consolidation nobody can run: an action skipped its
+  render for a later one of its page (`concurrent-skip`), and that one, the
+  last still in flight, failed before it could consolidate
+  (`consolidationSegments` in `browser/action-coordinator.ts`). The write
+  shows through the follow-up.
   Consolidation is scoped to the page an action was sent from, its pathname
   and history key (`pageOnScreen` in `browser/server-action-bridge.ts`, the
   identity the navigated-away test uses): an action sent from a page the user
@@ -2770,8 +2793,9 @@ Pinned by `src/__tests__/server-action-bridge.test.ts` (the follow-up cases,
 error boundary"), `segment-resolution/__tests__/boundary-cut.test.tsx`,
 `src/testing/__tests__/action-boundary-revalidation.rsc-test.tsx`,
 `src/__tests__/event-controller.test.ts` (`settled`, `abortAllActions(except)`),
+`src/testing/__tests__/render-route-lost-action.test.tsx`,
 the shared scenarios `action-follow-up`, `action-stale-navigation`,
-`action-held-segments` and `action-boundary` in `tests/shared-e2e/src/` (both
+`action-held-segments`, `action-boundary` and `action-lost` in `tests/shared-e2e/src/` (both
 apps), and `e2e/pending-actions.test.ts` (the router app), each in dev and
 production. The case table that maps every case to its pin is in the PR that
 set these rules.

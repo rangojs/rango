@@ -21,7 +21,10 @@ vi.mock("../browser/segment-reconciler.js", async (importOriginal) => ({
   reconcileSegments: vi.fn(),
   reconcileErrorSegments: vi.fn(),
 }));
-vi.mock("../browser/action-coordinator.js", () => ({
+vi.mock("../browser/action-coordinator.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../browser/action-coordinator.js")
+  >()),
   classifyActionOutcome: vi.fn(() => ({ type: "normal" })),
 }));
 vi.mock("../browser/network-error-handler.js", () => ({
@@ -131,6 +134,8 @@ function createMockEventController() {
         [Symbol.dispose]: vi.fn(),
       })),
       abortAllActions: vi.fn(),
+      getInflightActions: vi.fn(() => new Map()),
+      hadAnyConcurrentActions: vi.fn(() => false),
       getCurrentNavigation: vi.fn(() => null),
       getUnsettledNavigation: vi.fn(() => null),
       getState: vi.fn(() => ({
