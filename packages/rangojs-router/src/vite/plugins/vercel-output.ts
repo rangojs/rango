@@ -38,8 +38,7 @@
  * after every environment has built, so dist/{client,rsc,ssr} all exist.
  * closeBundle is unusable here — it fires per environment, and twice for ssr
  * (the server-reference scan and the real build), so it would run before
- * dist/client exists. rango's own prerender/static emitters hardcode dist/rsc,
- * so we build to dist/ and restructure here rather than retargeting outDir.
+ * dist/client exists.
  */
 
 import type { Plugin } from "vite";

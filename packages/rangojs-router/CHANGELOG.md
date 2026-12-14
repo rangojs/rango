@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Added: support for `@cloudflare/vite-plugin` 2 and `cloudflare.config.ts`
+
+**Before.** The router accepted only version 1 of the plugin. Version 2 builds
+to `.cloudflare/output` instead of `dist/`, and the router still looked for the
+built Worker in `dist/rsc`. The build succeeded, but left every `Prerender` and
+`Static` page out of the Worker, so they rendered live on each request, and
+logged "Failed to evict handler code".
+
+**Now.** The router accepts `^1.42.1 || ^2.0.0` and writes prerendered, static
+and shell pages into whichever folder the plugin builds to. Apps on version 1
+keep working with no change.
+
+`buildEnv: "auto"` reads a Wrangler file, which version 2 no longer uses:
+
+| In the Vite root                           | `buildEnv: "auto"`                                         |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| A Wrangler file only                       | Works as before, local data in `.wrangler/state`           |
+| `cloudflare.config.ts` and a Wrangler file | Reads the Wrangler file, local data in `.cloudflare/state` |
+| `cloudflare.config.ts` only                | Stops the build with an error (before: an empty `ctx.env`) |
+
+To move an app, replace `wrangler.json` with a `cloudflare.config.ts`, drop
+`configPath` from `cloudflare()`, and deploy with `cf deploy`. The `/cloudflare`
+skill has the full setup.
+
 ## 0.38.3 (2026-12-10)
 
 ### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it ([#1474](https://github.com/rangojs/rango/pull/1474))

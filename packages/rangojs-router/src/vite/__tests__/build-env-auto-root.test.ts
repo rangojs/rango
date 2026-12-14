@@ -111,4 +111,32 @@ describe("buildEnv: auto wrangler config lookup (issue #1037)", () => {
     expect(calls()).toHaveLength(1);
     expect(calls()[0].options).toBeUndefined();
   });
+
+  it("uses the Wrangler file next to cloudflare.config.ts and the plugin's .cloudflare state", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    writeFileSync(join(root, "wrangler.json"), "{}");
+    await run();
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0].options).toEqual({
+      configPath: join(root, "wrangler.json"),
+      persist: { path: join(root, ".cloudflare", "state", "v3") },
+    });
+  });
+
+  it("throws instead of resolving an empty env when only cloudflare.config.ts exists", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    await expect(run()).rejects.toThrow(
+      /buildEnv: "auto" cannot read cloudflare\.config\.ts/,
+    );
+    expect(calls()).toHaveLength(0);
+  });
+
+  it("does not take another project's Wrangler file from above cloudflare.config.ts", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    writeFileSync(join(base, "wrangler.json"), "{}");
+    await expect(run()).rejects.toThrow(
+      /buildEnv: "auto" cannot read cloudflare\.config\.ts/,
+    );
+    expect(calls()).toHaveLength(0);
+  });
 });
