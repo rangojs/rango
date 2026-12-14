@@ -641,6 +641,10 @@ const isLoading = useAction(addToCart, (s) => s.state === "loading");
 const isAdding = useAction("addToCart", (s) => s.state === "loading");
 ```
 
+Reading `error` does not handle it. When the request is lost on the network,
+the page stays only if the call itself catches the error or runs under an
+`<ErrorBoundary>` (`/server-actions`, "A lost connection").
+
 Each state change commits urgently, so it shows at once, also while React
 holds a navigation's page. It starts no transition of its own, so it never
 takes that page's transition types.

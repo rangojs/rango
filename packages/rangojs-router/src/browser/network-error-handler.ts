@@ -44,8 +44,8 @@ export type ErrorTreePage = Pick<
  *
  * The error tree is the root, so it replaces the whole page, the page under
  * an open intercept included: the intercept source drops to null here, for
- * every error tree (a failed navigation, back/forward, refresh or fill, an
- * action's network error), before the tree is handed over, so
+ * every error tree (a failed navigation, back/forward, refresh or fill, a
+ * lost action nobody handled), before the tree is handed over, so
  * useInterceptSource takes it in the tree's batch. The location stays the
  * entry history is on.
  */
