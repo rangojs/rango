@@ -2540,16 +2540,18 @@ change (see Contract Change Process).
   already aborted the other actions (the abort runs before the render) and is
   dropped the same way. Only a boundary dropped at the early check aborts
   nothing, so a live `useAction()` result survives it.
-  An action lost on the network has no response to commit. Its call rejects
-  with a `NetworkError`, `useAction()` records it, and the page stays: whoever
+  An action lost on the network has no response to commit, or only a part of
+  it: the connection can drop while the page it re-rendered still streams. Its
+  call rejects with a `NetworkError`, `useAction()` records it, and the page stays: whoever
   catches the error shows it. The router draws its root error screen only when
   nobody did, which it learns from the window: that same error object reaches
   `unhandledrejection`, or `error`, where React's standalone `startTransition`
   reports a rejection (`watchLostAction` in `browser/server-action-bridge.ts`).
   Under `<form action>`, `useActionState` and `useTransition`, React throws the
   error at the nearest client error boundary instead, the router's root one
-  last, and no window event follows. The screen obeys the rule above: for an
-  action whose page the user left, nothing is drawn. It is the last word on
+  last, whatever page is on screen by then, and no window event follows. The
+  screen the router draws obeys the rule above: for an action whose page the
+  user left, a shallow move to another search included, nothing is drawn. It is the last word on
   the page, so it ends a follow-up that is running, whose commit would replace
   it.
 - **R3. A follow-up is owed.** At its exit, an action that R1 applies to, and
@@ -2567,7 +2569,9 @@ change (see Contract Change Process).
   render for a later one of its page (`concurrent-skip`), and that one, the
   last still in flight, failed before it could consolidate
   (`consolidationSegments` in `browser/action-coordinator.ts`). The write
-  shows through the follow-up.
+  shows through the follow-up. A follow-up that is lost on the network itself
+  is not run again: the cached page stays marked stale, and the write shows
+  with the next request that reads it.
   Consolidation is scoped to the page an action was sent from, its pathname
   and history key (`pageOnScreen` in `browser/server-action-bridge.ts`, the
   identity the navigated-away test uses): an action sent from a page the user

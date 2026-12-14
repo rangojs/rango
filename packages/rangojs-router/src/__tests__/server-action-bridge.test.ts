@@ -2057,6 +2057,67 @@ describe("server-action-bridge follow-up", () => {
     });
   });
 
+  describe("a lost connection, past the action's first bytes and off its page", () => {
+    /** What a browser's body reader rejects with when the stream is cut. */
+    const cut = () => new TypeError("Load failed");
+
+    it("while the page it sent still streams: the call rejects with a NetworkError, and the screen shows only when nobody handles it", async () => {
+      const t = setup();
+      const call = t.act();
+      const reason = cut();
+      t.renderTree.mockImplementationOnce(() => Promise.reject(reason));
+      await t.respond(0, saved());
+      const error = await call.catch((thrown) => thrown);
+      expect(error).toMatchObject({ name: "NetworkError", cause: reason });
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+
+      report("unhandledrejection", error);
+      expect(
+        t.onUpdate.mock.calls.map(([update]) => update.metadata.isError),
+      ).toEqual([true]);
+    });
+
+    it("after a filter changed the page's URL: nothing is drawn, as on any page the user moved to", async () => {
+      const t = setup();
+      const call = t.act();
+      t.shallow("?q=tea");
+      await t.lose(0);
+      report("unhandledrejection", await call.catch((thrown) => thrown));
+      expect(t.onUpdate).not.toHaveBeenCalled();
+    });
+
+    it("while a sibling's error boundary took the page: nothing is drawn over the boundary", async () => {
+      const t = setup();
+      const first = t.act("hash#first");
+      let lose!: (reason: unknown) => void;
+      t.renderTree.mockImplementationOnce(
+        () => new Promise((_, reject) => (lose = reject)),
+      );
+      await t.respond(0, saved());
+      for (let i = 0; i < 3; i++) await t.flush();
+      const second = t.act("hash#second");
+      await t.respond(1, boundary(new Error("refused")));
+      await expect(second).rejects.toThrow("refused");
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+
+      lose(cut());
+      report("unhandledrejection", await first.catch((thrown) => thrown));
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+    });
+
+    it("an error that was never the router's connection passes through: an argument that failed before the request", async () => {
+      const t = setup();
+      const reason = new TypeError("Failed to fetch");
+      t.encodeReply.mockImplementationOnce(() => Promise.reject(reason));
+      await expect(t.act()).rejects.toBe(reason);
+      expect(fetch).not.toHaveBeenCalled();
+
+      report("unhandledrejection", reason);
+      expect(t.onUpdate).not.toHaveBeenCalled();
+    });
+  });
+
   it("follows up a thrown action whose page the user left", async () => {
     const t = setup();
     const failure = new Error("out of stock");
