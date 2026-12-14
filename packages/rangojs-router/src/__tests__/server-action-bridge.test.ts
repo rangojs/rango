@@ -2078,6 +2078,27 @@ describe("server-action-bridge follow-up", () => {
       ).toEqual([true]);
     });
 
+    it("in the repair refetch that stands in for its render: the same, though the action ran", async () => {
+      const t = setup();
+      const first = t.act("hash#first");
+      const second = t.act("hash#second");
+      await t.respond(0, saved("one"));
+      await expect(first).resolves.toBe("one");
+      t.fetchPartial.mockImplementationOnce(() => Promise.reject(cut()));
+      await t.respond(1, saved("two"));
+      const error = await second.catch((thrown) => thrown);
+      expect(t.refetches()).toEqual([
+        expect.objectContaining({ segmentIds: ["L0"] }),
+      ]);
+      expect(error).toMatchObject({ name: "NetworkError" });
+      expect(t.onUpdate).not.toHaveBeenCalled();
+
+      report("unhandledrejection", error);
+      expect(
+        t.onUpdate.mock.calls.map(([update]) => update.metadata.isError),
+      ).toEqual([true]);
+    });
+
     it("after a filter changed the page's URL: nothing is drawn, as on any page the user moved to", async () => {
       const t = setup();
       const call = t.act();

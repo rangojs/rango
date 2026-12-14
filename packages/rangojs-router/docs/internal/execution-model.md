@@ -2541,9 +2541,10 @@ change (see Contract Change Process).
   dropped the same way. Only a boundary dropped at the early check aborts
   nothing, so a live `useAction()` result survives it.
   An action lost on the network has no response to commit, or only a part of
-  it: the connection can drop while the page it re-rendered still streams. Its
-  call rejects with a `NetworkError`, `useAction()` records it, and the page stays: whoever
-  catches the error shows it. The router draws its root error screen only when
+  it: the connection can drop while the page it re-rendered still streams. A
+  repair refetch (R3), which stands in for that render, can be lost the same
+  way. The call rejects with a `NetworkError`, `useAction()` records it, and
+  the page stays: whoever catches the error shows it. The router draws its root error screen only when
   nobody did, which it learns from the window: that same error object reaches
   `unhandledrejection`, or `error`, where React's standalone `startTransition`
   reports a rejection (`watchLostAction` in `browser/server-action-bridge.ts`).
