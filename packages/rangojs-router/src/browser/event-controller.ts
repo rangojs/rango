@@ -92,6 +92,12 @@ export interface ActionEntry {
   abort: AbortController;
   /** Current phase of the action */
   phase: ActionPhase;
+  /**
+   * The response is decoded and the segments it re-rendered are on record
+   * (recordRevalidatedSegments). The phase cannot tell: it leaves "fetching"
+   * when the response arrives, before it is decoded.
+   */
+  recorded?: boolean;
   /** Action arguments */
   payload: unknown[];
   /** Result from action (set on completion) */
@@ -1272,6 +1278,7 @@ export function createEventController(
       },
 
       recordRevalidatedSegments(segmentIds: string[]) {
+        entry.recorded = true;
         entry.revalidatedSegments.push(...segmentIds);
         const { segments } = consolidationOf(page);
         segmentIds.forEach((id) => segments.add(id));

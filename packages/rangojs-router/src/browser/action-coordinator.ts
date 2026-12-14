@@ -43,11 +43,17 @@ export interface ActionOutcomeInput extends PageActions {
 // sent from a page the user left lands navigated-away and renders nothing, so
 // an action of the page on screen that skipped its render for it would never
 // be shown.
+//
+// An action counts until its segments are on record (ActionEntry.recorded), not
+// until its response arrives: a consolidation sent in between names only the
+// segments on record, and its answer is merged over the page as it stood when
+// it was sent, so it would put this action's segments back to their old values.
 function countOtherFetchingActions(input: PageActions): number {
   let count = 0;
   for (const [, a] of input.inflightActions) {
     if (
-      a.phase === "fetching" &&
+      !a.recorded &&
+      !a.completed &&
       a.id !== input.handleId &&
       a.page === input.page
     ) {
@@ -59,7 +65,7 @@ function countOtherFetchingActions(input: PageActions): number {
 
 // Segment IDs to re-fetch when concurrent actions each revalidated different
 // parts of the tree; null when consolidation does not apply. Returns null while
-// another action of the page is still fetching — consolidation must wait for
+// another action of the page is not decoded yet — consolidation must wait for
 // all of them to land. The bridge also asks it for an action that failed: the
 // last one in flight leaves what earlier ones skipped to the follow-up.
 export function consolidationSegments(input: PageActions): string[] | null {
