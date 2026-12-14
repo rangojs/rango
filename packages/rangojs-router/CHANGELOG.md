@@ -22,6 +22,9 @@ keep working with no change.
 | `cloudflare.config.ts` and a Wrangler file | Reads the Wrangler file, local data in `.cloudflare/state` |
 | `cloudflare.config.ts` only                | Stops the build with an error (before: an empty `ctx.env`) |
 
+With no config file at all, `buildEnv: "auto"` still gives an empty `ctx.env`,
+and the build now warns about it.
+
 To move an app, replace `wrangler.json` with a `cloudflare.config.ts`, drop
 `configPath` from `cloudflare()`, and deploy with `cf deploy`. The `/cloudflare`
 skill has the full setup.

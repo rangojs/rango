@@ -102,8 +102,16 @@ export async function resolveBuildEnv(
         getPlatformProxy: (opts?: any) => Promise<any>;
       };
       const proxy = await getPlatformProxy(proxyOptions);
+      const env = proxy.env as Record<string, unknown>;
+      if (!proxyOptions && Object.keys(env).length === 0) {
+        console.warn(
+          '[rango] buildEnv: "auto" found no Wrangler file, so ctx.env has no ' +
+            "bindings during the build. Add one to the Vite root, or pass " +
+            "buildEnv a factory that returns { env, dispose }.",
+        );
+      }
       return {
-        env: proxy.env as Record<string, unknown>,
+        env,
         dispose: proxy.dispose,
       };
     } catch (err: any) {

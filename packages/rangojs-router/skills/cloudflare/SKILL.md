@@ -73,7 +73,7 @@ See `/prerender`.
 
 `buildEnv: "auto"` takes the bindings from Wrangler's `getPlatformProxy()`,
 which cannot read `cloudflare.config.ts`. To use it, install `wrangler` and keep
-a `wrangler.json` with the same bindings next to `cloudflare.config.ts`; without
+a `wrangler.json` with the same binding names and ids next to `cloudflare.config.ts`; without
 one the build stops with an error. Otherwise pass `buildEnv` a factory that
 returns `{ env, dispose }`.
 
@@ -370,7 +370,8 @@ export const router = createRouter<AppBindings>({
 }
 ```
 
-`cf deploy` runs the build and uploads its output from `.cloudflare/output`;
-`cf deploy --prebuilt` uploads an existing build. Use `vite dev` and
+`cf deploy` runs `vite build` and uploads its output from `.cloudflare/output`.
+It does not run your `build` script: when that does more than `vite build`, use
+`pnpm run build && cf deploy --prebuilt`, which uploads the existing build. Use `vite dev` and
 `vite preview` for local RSC work, and `cf` for resource provisioning,
 migrations, secrets, and deployment.

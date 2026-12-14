@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/gen-content.mjs && vite build",
     "content:gen": "node scripts/gen-content.mjs",
-    "deploy": "cf deploy",
+    "deploy": "pnpm run build && cf deploy --prebuilt",
     "dev": "node scripts/gen-content.mjs && vite dev",
     "preview": "vite preview",
     "start": "vite preview",

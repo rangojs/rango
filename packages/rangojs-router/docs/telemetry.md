@@ -700,7 +700,7 @@ Key properties:
   without a tracing destination, an older runtime), every span call falls
   through to the work directly, so the request behaves exactly as if tracing
   were off. Whether spans are _recorded_ is governed by the `observability` /
-  tracing block in your wrangler config.
+  tracing block in your Worker config.
 - **Best-effort, never buffers.** Instrumentation never wraps or buffers the
   response body, so it cannot regress streaming or response latency. The streaming
   spans (`rango.request`/`render`/`ssr`) end at stream **construction** (the same

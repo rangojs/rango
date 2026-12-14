@@ -79,7 +79,7 @@ Assert the full CORS set on a real non-preflight response as well as the route's
 assets in `assets/`, and the Worker's settings from `cloudflare.config.ts`.
 
 ```bash
-pnpm exec cf deploy            # runs the build, then uploads its output
+pnpm exec cf deploy            # runs vite build (not your build script), then uploads its output
 pnpm exec cf deploy --prebuilt # uploads the output of the last build
 pnpm exec cf deploy --dry-run  # builds and checks, uploads nothing
 ```
