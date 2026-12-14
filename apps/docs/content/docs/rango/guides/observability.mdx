@@ -52,7 +52,7 @@ The console waterfall uses these labels as written. In the `Server-Timing` heade
 
 ### Caveat: deployed Cloudflare Workers
 
-On production Workers, timers are frozen during request execution (Spectre mitigation), so `Server-Timing` durations read as roughly zero on the deployed edge — they only advance across genuine awaited I/O. Treat the waterfall as a local diagnostic (dev, `vite preview`, `wrangler dev`). For deployed workers, measure from the client (`PerformanceResourceTiming`, TTFB) and use structured telemetry for server-side events.
+On production Workers, timers are frozen during request execution (Spectre mitigation), so `Server-Timing` durations read as roughly zero on the deployed edge — they only advance across genuine awaited I/O. Treat the waterfall as a local diagnostic (dev, `vite preview`). For deployed workers, measure from the client (`PerformanceResourceTiming`, TTFB) and use structured telemetry for server-side events.
 
 ## Structured telemetry
 

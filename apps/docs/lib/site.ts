@@ -13,7 +13,7 @@ export const docsDescription =
   "Documentation for Rango (@rangojs/router) — a Django-inspired React Server Components router for Vite.";
 
 export function getBaseUrl() {
-  // SITE_URL is a wrangler var on the deployed worker (nodejs_compat
+  // SITE_URL is a Worker var on the deployed worker (nodejs_compat
   // populates process.env from bindings). Unset locally, so dev and preview
   // fall back to the Vite origin.
   if (process.env.SITE_URL) {

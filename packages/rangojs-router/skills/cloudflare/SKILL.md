@@ -5,7 +5,7 @@ description: Deploy and operate @rangojs/router on Cloudflare Workers with the C
 
 # Cloudflare Workers deployment
 
-This skill covers running a Rango app on Cloudflare Workers: Vite and Wrangler
+This skill covers running a Rango app on Cloudflare Workers: Vite and Worker
 config, the Worker entry, typed bindings, caching, and deployment. The
 references cover D1/KV setup, streaming and deploy diagnostics, and webhooks.
 For router options in general see `/router-setup`.
@@ -19,11 +19,12 @@ and Vercel presets, you own the Worker entry.
 
 ```bash
 pnpm add @rangojs/router react react-dom
-pnpm add -D vite @cloudflare/vite-plugin @cloudflare/workers-types wrangler typescript
+pnpm add -D vite @cloudflare/vite-plugin @cloudflare/workers-types cf typescript
 # optional: @vitejs/plugin-react (e.g. for the React Compiler, see /react-compiler)
 ```
 
-Rango needs Node 24+ for the Vite toolchain. Keep plugin order stable:
+Rango needs Node 24+ for the Vite toolchain, and `cf` (Cloudflare's CLI) needs
+24.22 or newer within Node 24. Keep plugin order stable:
 `react()` first when you use it, then `rango()`, then `cloudflare()`.
 
 ```typescript
@@ -35,9 +36,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [
     // react(), // optional; first when used
-    rango({ preset: "cloudflare", buildEnv: "auto" }),
+    rango({ preset: "cloudflare" }),
     cloudflare({
-      configPath: "./wrangler.json",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
     }),
   ],
@@ -47,24 +47,43 @@ export default defineConfig({
 `viteEnvironment` must name the `rsc` environment with `ssr` as a child: the
 Worker runs the RSC entry and loads SSR inside the same isolate.
 
-`buildEnv: "auto"` gives `Prerender` and `Static` handlers a real `ctx.env` at
-build time through Wrangler's `getPlatformProxy()` (local bindings), reading
-the wrangler config from the Vite root whatever the working directory. Omit it
-(default `false`) when build-time rendering must not touch bindings; `ctx.env`
-then throws during build rendering. See `/prerender`.
+`cloudflare.config.ts`, in the Vite root, describes the Worker. `entrypoint`
+points at the Worker entry; the plugin serves the client build as static assets
+without any setting:
 
-`wrangler.json` points `main` at the Worker entry and serves the client build
-as static assets:
+```typescript
+// cloudflare.config.ts
+import { defineConfig } from "cf/config";
 
-```json
-{
-  "name": "my-rango-app",
-  "compatibility_date": "2025-10-01",
-  "compatibility_flags": ["nodejs_compat", "nodejs_als"],
-  "main": "./src/worker.rsc.tsx",
-  "assets": { "directory": "./dist/client" }
-}
+export default defineConfig({
+  worker: {
+    name: "my-rango-app",
+    entrypoint: "./src/worker.rsc.tsx",
+    compatibilityDate: "2025-10-01",
+    compatibilityFlags: ["nodejs_compat", "nodejs_als"],
+  },
+});
 ```
+
+### Bindings at build time
+
+`buildEnv` gives `Prerender` and `Static` handlers a real `ctx.env` during the
+build. It is off by default, and `ctx.env` then throws while the build renders.
+See `/prerender`.
+
+`buildEnv: "auto"` takes the bindings from Wrangler's `getPlatformProxy()`,
+which cannot read `cloudflare.config.ts`. To use it, install `wrangler` and keep
+a `wrangler.json` with the same bindings next to `cloudflare.config.ts`; without
+one the build stops with an error. Otherwise pass `buildEnv` a factory that
+returns `{ env, dispose }`.
+
+### Apps on `@cloudflare/vite-plugin` 1
+
+Rango works with versions 1 and 2 of the plugin. Version 1 reads
+`wrangler.json` (`main`, `compatibility_date`, `assets.directory:
+"./dist/client"`) in place of `cloudflare.config.ts`, builds to `dist/`, and
+deploys with `wrangler deploy` right after `vite build`. `npx cf migrate`
+converts the config; check that the result has an `entrypoint`.
 
 ## Type bindings once
 
@@ -205,7 +224,7 @@ export const router = createRouter<AppBindings>({
 ```
 
 Add the `PRERENDER_KV` namespace (and the queue, if you use one) to
-`wrangler.jsonc` and to `AppBindings`. Refreshes run from the Worker's other
+`cloudflare.config.ts` and to `AppBindings`. Refreshes run from the Worker's other
 handlers, with the live `env`:
 
 ```typescript
@@ -346,12 +365,12 @@ export const router = createRouter<AppBindings>({
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy -c dist/rsc/wrangler.json",
+    "deploy": "cf deploy",
   },
 }
 ```
 
-Always deploy the output of `vite build` (`dist/rsc/wrangler.json`; a plain
-`wrangler deploy` right after a build follows the plugin's redirect to it),
-never the source config. Use `vite dev` and `vite preview` for local RSC work. Reserve
-Wrangler for resource provisioning, migrations, secrets, and deployment.
+`cf deploy` runs the build and uploads its output from `.cloudflare/output`;
+`cf deploy --prebuilt` uploads an existing build. Use `vite dev` and
+`vite preview` for local RSC work, and `cf` for resource provisioning,
+migrations, secrets, and deployment.

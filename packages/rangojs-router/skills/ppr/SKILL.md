@@ -619,7 +619,8 @@ curl -s -D - -o /dev/null https://app.example.com/products/1 | grep -i x-rango-s
   `debugPerformance` on, the last capture outcome for a key also rides the
   next document GET's `Server-Timing` as `ppr-capture;desc="…"`.
 - For deployed Cloudflare tier diagnostics, build with
-  `INTERNAL_RANGO_DEBUG=1` and run `wrangler tail`. `[CFCacheStore][shell]`
+  `INTERNAL_RANGO_DEBUG=1` and run
+  `cf observability tail --worker <name>`. `[CFCacheStore][shell]`
   JSON events distinguish memo hits, L1 hit/miss, KV fallback/promotion, tier
   writes, and marker rejection, with `cf-ray`/colo and read timings. The flag is baked at
   build time; setting only a Worker runtime variable is too late.

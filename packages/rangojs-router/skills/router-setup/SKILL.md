@@ -223,7 +223,7 @@ Preset-specific options:
 
 - `buildEnv`: an object, or a factory `({ root, mode, command, preset }) =>
 ({ env, dispose? })`, on every preset; `"auto"` (Wrangler platform proxy)
-  on `cloudflare` only.
+  on `cloudflare` only, and it needs a Wrangler file (`/cloudflare`).
 - `hostRouter` (`node`, `vercel`): path to a module that exports a
   `createHostRouter()` instance, for multi-app hosts (`/host-router`). Without
   it, rango auto-detects a single `createHostRouter()` file when it finds
