@@ -58,8 +58,11 @@ describe("classifyActionOutcome", () => {
   describe("consolidation logic", () => {
     it("returns consolidation-needed when concurrent actions finished and segments recorded", () => {
       const actions = new Map<string, ActionEntry>();
-      // Both actions have completed (streaming phase, not fetching)
-      actions.set("a-1", makeEntry({ id: "a-1", phase: "streaming" }));
+      // The other action's response is decoded; its stream is still open.
+      actions.set(
+        "a-1",
+        makeEntry({ id: "a-1", phase: "streaming", recorded: true }),
+      );
       actions.set("a-2", makeEntry({ id: "a-2", phase: "streaming" }));
 
       const result = classifyActionOutcome(
