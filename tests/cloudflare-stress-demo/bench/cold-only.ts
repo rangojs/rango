@@ -1,6 +1,6 @@
 /**
  * Cold-start-only runner for A/B spikes (issue #665 text-module manifest).
- * Replicates run.ts runColdPhase exactly: fresh `wrangler dev` per run,
+ * Replicates run.ts runColdPhase exactly: fresh `vite preview` per run,
  * TCP-only readiness, sequential first hits of coldStartPaths. Prints a
  * per-path median table. Usage: npx tsx bench/cold-only.ts [runs]
  */

@@ -2,13 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { cloudflareOutput } from "@shared/e2e";
 import { useFixture } from "./fixture";
 
-const distRsc = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "dist",
-  "rsc",
+const output = cloudflareOutput(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), ".."),
 );
 
 function walkJsFiles(dir: string): string[] {
@@ -52,7 +50,7 @@ test.describe("multi-router bundle guard (production)", () => {
   });
 
   test("each router's route data lands in its own lazy RSC chunk", () => {
-    const entry = fs.readFileSync(path.join(distRsc, "index.js"), "utf8");
+    const entry = fs.readFileSync(path.join(output.rsc, "index.js"), "utf8");
     const wiring = [
       ...entry.matchAll(
         /registerRouterManifestLoader\(\s*"([^"]+)"\s*,\s*\(\)\s*=>\s*import\(\s*"([^"]+)"\s*\)/g,
@@ -78,7 +76,7 @@ test.describe("multi-router bundle guard (production)", () => {
     // Each chunk exists, carries that router's match data, and is pairwise
     // distinct content (a copy-paste duplicate would pass the filename check).
     const contents = wiring.map(({ routerId, chunk }) => {
-      const file = path.join(distRsc, chunk);
+      const file = path.join(output.rsc, chunk);
       expect(fs.existsSync(file), `${chunk} (router ${routerId})`).toBe(true);
       const src = fs.readFileSync(file, "utf8");
       expect(src, `${chunk} must carry trie data`).toContain("trie");
@@ -87,7 +85,7 @@ test.describe("multi-router bundle guard (production)", () => {
     expect(new Set(contents).size).toBe(contents.length);
 
     // Lazy-only: no rsc chunk may import a data chunk statically.
-    const rscFiles = walkJsFiles(distRsc).map((file) => ({
+    const rscFiles = walkJsFiles(output.rsc).map((file) => ({
       file,
       base: path.basename(file),
       src: fs.readFileSync(file, "utf8"),
@@ -102,7 +100,7 @@ test.describe("multi-router bundle guard (production)", () => {
       for (const f of rscFiles) {
         if (f.base === base) continue;
         if (f.src.includes(base) && staticImportRe.test(f.src)) {
-          staticRefs.push(`${path.relative(distRsc, f.file)} -> ${base}`);
+          staticRefs.push(`${path.relative(output.rsc, f.file)} -> ${base}`);
         }
       }
     }
@@ -112,9 +110,10 @@ test.describe("multi-router bundle guard (production)", () => {
     ).toEqual([]);
 
     // Client bundle must contain none of the data chunks (by name or bytes).
-    const clientFiles = walkJsFiles(path.join(distRsc, "..", "client")).map(
-      (file) => ({ file, src: fs.readFileSync(file, "utf8") }),
-    );
+    const clientFiles = walkJsFiles(output.client).map((file) => ({
+      file,
+      src: fs.readFileSync(file, "utf8"),
+    }));
     const clientLeaks: string[] = [];
     for (const { chunk } of wiring) {
       const base = path.basename(chunk);

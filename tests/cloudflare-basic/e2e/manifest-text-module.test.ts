@@ -2,15 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { cloudflareOutput } from "@shared/e2e";
 import { useFixture } from "./fixture";
 
-const distAssets = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "dist",
-  "rsc",
-  "assets",
+const output = cloudflareOutput(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), ".."),
 );
+const rscAssets = path.join(output.rsc, "assets");
 
 function walkFiles(dir: string): string[] {
   const found: string[] = [];
@@ -63,7 +61,7 @@ test.describe("manifest text module (production)", () => {
   });
 
   test("build emits the manifest text module and the chunk imports it", () => {
-    const assets = fs.readdirSync(distAssets);
+    const assets = fs.readdirSync(rscAssets);
     const textModules = assets.filter(
       (a) => a.startsWith("manifest-") && a.endsWith(".txt"),
     );
@@ -72,7 +70,7 @@ test.describe("manifest text module (production)", () => {
     // The payload is the real manifest data, not a stub: `t` is the route
     // trie (matched at runtime), `p` the precomputed entries.
     for (const textModule of textModules) {
-      const raw = fs.readFileSync(path.join(distAssets, textModule), "utf8");
+      const raw = fs.readFileSync(path.join(rscAssets, textModule), "utf8");
       const payload = JSON.parse(raw);
       expect(payload).toHaveProperty("t");
 
@@ -88,17 +86,14 @@ test.describe("manifest text module (production)", () => {
       const imported = assets
         .filter((a) => a.endsWith(".js"))
         .some((a) =>
-          fs
-            .readFileSync(path.join(distAssets, a), "utf8")
-            .includes(textModule),
+          fs.readFileSync(path.join(rscAssets, a), "utf8").includes(textModule),
         );
       expect(imported).toBe(true);
     }
   });
 
   test("text-module hygiene: one txt per router, no dual channel, rsc-only", () => {
-    const distRoot = path.join(distAssets, "..", "..");
-    const assets = fs.readdirSync(distAssets);
+    const assets = fs.readdirSync(rscAssets);
     const textModules = assets.filter(
       (a) => a.startsWith("manifest-") && a.endsWith(".txt"),
     );
@@ -118,10 +113,10 @@ test.describe("manifest text module (production)", () => {
     // functional test green while paying both the compile cost the Text
     // module exists to remove AND double route-data bytes.
     const bigLiteralRe = /JSON\.parse\((["'])((?:\\.|(?!\1).){4096,})\1\)/;
-    const dualChannel = walkFiles(path.join(distRoot, "rsc"))
+    const dualChannel = walkFiles(output.rsc)
       .filter((f) => f.endsWith(".js"))
       .filter((f) => bigLiteralRe.test(fs.readFileSync(f, "utf8")))
-      .map((f) => path.relative(distRoot, f));
+      .map((f) => path.relative(output.root, f));
     expect(
       dualChannel,
       "route data must ship through the Text module only, not also as an inline literal",
@@ -130,9 +125,9 @@ test.describe("manifest text module (production)", () => {
     // RSC-only: the staged manifest (name or payload) must not reach the
     // client bundle.
     const payloadHeads = textModules.map((textModule) =>
-      fs.readFileSync(path.join(distAssets, textModule), "utf8").slice(0, 200),
+      fs.readFileSync(path.join(rscAssets, textModule), "utf8").slice(0, 200),
     );
-    const clientLeaks = walkFiles(path.join(distRoot, "client"))
+    const clientLeaks = walkFiles(output.client)
       .filter((f) => {
         const base = path.basename(f);
         if (base.startsWith("manifest-") && base.endsWith(".txt")) return true;
@@ -143,7 +138,7 @@ test.describe("manifest text module (production)", () => {
           payloadHeads.some((payloadHead) => src.includes(payloadHead))
         );
       })
-      .map((f) => path.relative(distRoot, f));
+      .map((f) => path.relative(output.root, f));
     expect(
       clientLeaks,
       "the manifest Text module must not reach the client bundle",

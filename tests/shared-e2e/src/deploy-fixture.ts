@@ -65,7 +65,13 @@ export interface DeployFixture {
   cleanup(): Promise<void>;
 }
 
-const COPY_SKIP = new Set(["dist", ".vite", "node_modules", ".wrangler"]);
+const COPY_SKIP = new Set([
+  "dist",
+  ".vite",
+  "node_modules",
+  ".wrangler",
+  ".cloudflare",
+]);
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

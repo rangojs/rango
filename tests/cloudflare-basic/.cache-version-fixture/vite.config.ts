@@ -20,7 +20,6 @@ export default defineConfig({
       encryptionKey: process.env.RANGO_ENCRYPTION_KEY,
     }),
     cloudflare({
-      configPath: "./wrangler.json",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
       inspectorPort: false,
     }),

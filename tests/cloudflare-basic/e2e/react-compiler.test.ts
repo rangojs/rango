@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { cloudflareOutput } from "@shared/e2e";
 import { useFixture } from "./fixture";
 import { waitForHydration, expectNoPageError, testId } from "./helper";
 
@@ -21,13 +22,10 @@ import { waitForHydration, expectNoPageError, testId } from "./helper";
  */
 
 // The test file lives in tests/cloudflare-basic/e2e; the build emits client
-// assets to tests/cloudflare-basic/dist/client/assets (the Cloudflare plugin's
-// client output). dist is produced by the playwright webServer's `pnpm build`.
+// assets to the Cloudflare plugin's output folder, produced by the playwright
+// webServer's `pnpm build`.
 const CLIENT_ASSETS_DIR = join(
-  import.meta.dirname,
-  "..",
-  "dist",
-  "client",
+  cloudflareOutput(join(import.meta.dirname, "..")).client,
   "assets",
 );
 

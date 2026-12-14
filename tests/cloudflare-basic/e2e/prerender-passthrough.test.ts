@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { cloudflareOutput } from "@shared/e2e";
 import { useFixture } from "./fixture";
 import {
   waitForHydration,
@@ -9,7 +10,7 @@ import {
   testId,
 } from "./helper";
 
-const DIST = path.resolve("dist");
+const OUTPUT = cloudflareOutput(path.resolve("."));
 
 // -- Helpers --
 
@@ -265,20 +266,22 @@ test.describe("prerender passthrough bundle output (production)", () => {
     // After manualChunks removal (#436), prerender handler stubs are inlined
     // into the RSC entry/worker-entry chunk instead of a separate
     // __prerender-handlers file. Under Rolldown (Vite 8) that entry is
-    // dist/rsc/index.js (Rollup placed it in an assets/ chunk), so include the
+    // the bundle's index.js (Rollup placed it in an assets/ chunk), so include the
     // entry too. Exclude __pr-*/__st-* prerender asset files (rendered output,
     // not handler code).
-    const rscEntry = path.join(DIST, "rsc/index.js");
+    const rscEntry = path.join(OUTPUT.rsc, "index.js");
     prerenderHandlersBundle =
       (fs.existsSync(rscEntry)
         ? fs.readFileSync(rscEntry, "utf-8") + "\n"
         : "") +
-      readAllFiles(path.join(DIST, "rsc/assets"))
+      readAllFiles(path.join(OUTPUT.rsc, "assets"))
         .filter((f) => !f.startsWith("__pr-") && !f.startsWith("__st-"))
-        .map((f) => fs.readFileSync(path.join(DIST, "rsc/assets", f), "utf-8"))
+        .map((f) =>
+          fs.readFileSync(path.join(OUTPUT.rsc, "assets", f), "utf-8"),
+        )
         .join("\n");
-    clientBundle = concatBundleContents(path.join(DIST, "client/assets"));
-    ssrBundle = concatBundleContents(path.join(DIST, "rsc/ssr/assets"));
+    clientBundle = concatBundleContents(path.join(OUTPUT.client, "assets"));
+    ssrBundle = concatBundleContents(path.join(OUTPUT.ssr, "assets"));
   });
 
   test("onDemand prerender definition is RETAINED in RSC bundle", () => {
@@ -330,7 +333,7 @@ test.describe("prerender passthrough bundle output (production)", () => {
 // =============================================================================
 
 test.describe("prerender passthrough assets (production)", () => {
-  const RSC_DIR = path.join(DIST, "rsc");
+  const RSC_DIR = OUTPUT.rsc;
   const RSC_ASSETS_DIR = path.join(RSC_DIR, "assets");
 
   test("guides.detail routes exist in prerender manifest", () => {

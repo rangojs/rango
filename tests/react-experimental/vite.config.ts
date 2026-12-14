@@ -17,7 +17,6 @@ export default defineConfig({
     react(),
     rango({ preset: "cloudflare" }),
     cloudflare({
-      configPath: "./wrangler.json",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
     }),
   ],

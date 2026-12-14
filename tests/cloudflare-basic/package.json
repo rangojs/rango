@@ -5,10 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "dev:bindings": "pnpm build && wrangler dev",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy",
+    "deploy": "cf deploy",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:e2e": "playwright test",
     "test:e2e:preload": "playwright test --config=playwright.preload.config.ts",
@@ -29,7 +28,7 @@
     "spin-delay": "^2.0.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@cloudflare/workers-types": "^5.20260708.1",
     "@playwright/test": "^1.62.0",
     "@rolldown/plugin-transform-imports": "^0.1.2",
@@ -39,6 +38,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "cf": "^1.1.0",
     "happy-dom": "^20.10.1",
     "oxc-transform-react": "catalog:",
     "tinyexec": "^0.3.2",

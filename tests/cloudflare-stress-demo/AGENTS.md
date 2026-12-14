@@ -98,13 +98,13 @@ adds work on the request path and pollutes benchmark numbers.
 View Cloudflare logs:
 
 ```bash
-pnpm wrangler tail --format json
+pnpm cf observability tail --worker cloudflare-stress-demo
 ```
 
 ## Deploy
 
 ```bash
-pnpm build && pnpm wrangler deploy
+pnpm cf deploy
 ```
 
 ## Benchmark Documentation
