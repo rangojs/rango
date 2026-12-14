@@ -837,7 +837,8 @@ What shows depends on how the action was called:
 | `startTransition` imported from `react`, when its callback does not catch | The router's full-page Connection Error screen                               |
 
 With no `<ErrorBoundary>` above, the second row ends in the full-page screen
-too. A route's `errorBoundary()` is rendered by the server, which this request
+too, whatever page the user is on by then: put one around a form in a layout
+that stays on screen (a header cart, a newsletter box). A route's `errorBoundary()` is rendered by the server, which this request
 never reached or never answered, so it does not catch a lost connection.
 
 - `useAction(action).error` holds the error in every row, but reading it does
@@ -848,7 +849,9 @@ never reached or never answered, so it does not catch a lost connection.
   again, so the screen is drawn. Send it to your error reporter directly.
 - A `catch` that throws a new error in its place takes the error over: the
   router no longer knows it, and draws nothing.
-- No screen is drawn when the user has moved to another page meanwhile.
+- When nobody handled the error and the user has moved to another URL
+  meanwhile, a filter or a tab in the same page's URL included, the router
+  draws nothing. Catch the error if the user must hear of it.
 
 A lost connection does not say whether the action ran: the request may never
 have left, or the server may have saved and its answer been lost. For a write

@@ -22,8 +22,10 @@ try {
 
 A `<form action>`, `useActionState` or `useTransition` action shows the
 nearest `<ErrorBoundary>`. The Connection Error screen still shows when nobody
-handles the error, and never over another page. Code that reads the error only
-from `useAction()` still gets that screen: add a `catch` to the call.
+handles the error, unless the user has moved to another URL since. Code that
+reads the error only from `useAction()` still gets that screen: add a `catch`
+to the call. A form in a layout that stays on screen across pages needs an
+`<ErrorBoundary>` of its own: with none, its error takes the whole page.
 
 ### Fixed: an action's update shows when the action it overlapped with fails
 
@@ -32,7 +34,8 @@ redraw to the second. When the second was lost on the network, or its answer
 could not be read, the page kept showing the data from before the first.
 
 **Now.** The page is refetched once in the background and shows the first
-action's update.
+action's update. If the connection is still down, that refetch fails too, and
+the update shows when the page next loads its data.
 
 ## 0.38.3 (2026-12-10)
 

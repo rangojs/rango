@@ -534,6 +534,10 @@ export function createServerActionBridge(
     // Set where its repair refetch could not start or the user moved off its
     // entry (refetchRoute), and where it failed before it could start one.
     let repairOwed = false;
+    // Set as the request goes out: a connection lost from here on is the
+    // router's (the request, its answer, the page the answer streams, a
+    // repair), one lost before is an argument's own.
+    let sent: { url: string; page: string } | undefined;
     // R5: the redirect fetches its page after every write so far, so the
     // batch's debt is cleared as it starts, not at the action's exit: a
     // sibling that lands during its navigation owes for the page it commits.
@@ -642,6 +646,7 @@ export function createServerActionBridge(
       handle.signal.addEventListener("abort", onHandleAbort, { once: true });
 
       // Send action request with stream tracking
+      sent = { url: url.href, page: segmentState.currentUrl };
       const responsePromise = fetch(url, {
         method: "POST",
         headers: {
@@ -763,15 +768,6 @@ export function createServerActionBridge(
           return undefined;
         }
 
-        // Convert network-level errors to NetworkError for proper handling
-        const networkError = toNetworkError(error, {
-          url: url.toString(),
-          operation: "action",
-        });
-        if (networkError) {
-          watchLostAction(networkError, actionPage, segmentState.currentUrl);
-          throw networkError;
-        }
         throw error;
       }
 
@@ -1199,7 +1195,14 @@ export function createServerActionBridge(
 
       handle.complete(returnData, revalidationError);
       return returnData;
-    } catch (error) {
+    } catch (thrown) {
+      const lost =
+        sent && toNetworkError(thrown, { url: sent.url, operation: "action" });
+      // A sibling's error boundary that aborted it has the page.
+      if (lost && !handle.signal.aborted) {
+        watchLostAction(lost, actionPage, sent!.page);
+      }
+      const error = lost ?? thrown;
       // What the call rejects with (a revalidation render that threw, a
       // failed decode) is the action's error, for useAction as for the
       // caller. A no-op for an aborted or already-settled action.
