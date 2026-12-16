@@ -5,7 +5,7 @@ export default defineConfig({
     name: "rango-docs",
     entrypoint: "./src/worker.rsc.tsx",
     workersDev: false,
-    compatibilityDate: "2025-10-01",
+    compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat", "nodejs_als"],
     domains: ["rangojs.dev"],
     env: {

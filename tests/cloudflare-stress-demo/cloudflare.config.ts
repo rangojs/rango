@@ -5,7 +5,7 @@ export default defineConfig({
     name: "cloudflare-stress-demo",
     entrypoint: "./src/worker.rsc.tsx",
     workersDev: true,
-    compatibilityDate: "2025-10-01",
+    compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat", "nodejs_als"],
     observability: {
       headSamplingRate: 1,

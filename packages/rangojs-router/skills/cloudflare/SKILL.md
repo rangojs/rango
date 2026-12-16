@@ -59,7 +59,7 @@ export default defineConfig({
   worker: {
     name: "my-rango-app",
     entrypoint: "./src/worker.rsc.tsx",
-    compatibilityDate: "2025-10-01",
+    compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat", "nodejs_als"],
   },
 });
