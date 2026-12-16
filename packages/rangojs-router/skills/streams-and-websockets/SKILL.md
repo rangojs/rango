@@ -290,7 +290,7 @@ Object.defineProperty(upgrade, "webSocket", {
   `src/router/middleware.test.ts`.
 - E2E: cover both dev and production modes against a workerd target. SSE
   can be tested on any runtime; WS upgrades need workerd (use
-  `@cloudflare/vite-plugin` or `wrangler dev`).
+  `@cloudflare/vite-plugin`).
 
 ## See also
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   mkdirSync,
   mkdtempSync,
@@ -29,7 +29,7 @@ function writeStubWrangler(projectDir: string): void {
     join(pkgDir, "index.cjs"),
     `exports.getPlatformProxy = async (options) => {
   (globalThis.__rangoProxyCalls ??= []).push({ options });
-  return { env: { STUB: true }, dispose: async () => {} };
+  return { env: options ? { STUB: true } : {}, dispose: async () => {} };
 };\n`,
   );
 }
@@ -56,6 +56,7 @@ describe("buildEnv: auto wrangler config lookup (issue #1037)", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     process.chdir(originalCwd);
     rmSync(base, { recursive: true, force: true });
   });
@@ -107,8 +108,51 @@ describe("buildEnv: auto wrangler config lookup (issue #1037)", () => {
   });
 
   it("calls getPlatformProxy() with no options when no config is found", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     await run();
     expect(calls()).toHaveLength(1);
     expect(calls()[0].options).toBeUndefined();
+  });
+
+  it("warns when no config is found and the env comes back empty", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await run();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(
+      'buildEnv: "auto" found no Wrangler file',
+    );
+
+    warn.mockClear();
+    writeFileSync(join(root, "wrangler.json"), "{}");
+    await run();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses the Wrangler file next to cloudflare.config.ts and the plugin's .cloudflare state", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    writeFileSync(join(root, "wrangler.json"), "{}");
+    await run();
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0].options).toEqual({
+      configPath: join(root, "wrangler.json"),
+      persist: { path: join(root, ".cloudflare", "state", "v3") },
+    });
+  });
+
+  it("throws instead of resolving an empty env when only cloudflare.config.ts exists", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    await expect(run()).rejects.toThrow(
+      /buildEnv: "auto" cannot read cloudflare\.config\.ts/,
+    );
+    expect(calls()).toHaveLength(0);
+  });
+
+  it("does not take another project's Wrangler file from above cloudflare.config.ts", async () => {
+    writeFileSync(join(root, "cloudflare.config.ts"), "");
+    writeFileSync(join(base, "wrangler.json"), "{}");
+    await expect(run()).rejects.toThrow(
+      /buildEnv: "auto" cannot read cloudflare\.config\.ts/,
+    );
+    expect(calls()).toHaveLength(0);
   });
 });

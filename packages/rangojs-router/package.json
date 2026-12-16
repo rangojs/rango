@@ -236,7 +236,7 @@
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
-    "@cloudflare/vite-plugin": "^1.42.1",
+    "@cloudflare/vite-plugin": "^1.42.1 || ^2.0.0",
     "@opentelemetry/api": "^1.9.0",
     "@playwright/test": "^1.49.1",
     "@testing-library/react": ">=16",

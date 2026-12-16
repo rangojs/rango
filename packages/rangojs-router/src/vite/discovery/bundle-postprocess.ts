@@ -14,9 +14,14 @@ import type { DiscoveryState } from "./state.js";
 
 /**
  * Post-process the RSC bundle: evict handler code and inject
- * prerender/static data as importable asset modules.
+ * prerender/static data as importable asset modules. `rscOutDir` is where the
+ * RSC environment wrote its bundle (environmentOutDir): never assume dist/rsc,
+ * which @cloudflare/vite-plugin 2 replaces with a directory of its own.
  */
-export function postprocessBundle(state: DiscoveryState): void {
+export function postprocessBundle(
+  state: DiscoveryState,
+  rscOutDir: string,
+): void {
   const hasPrerenderData =
     state.prerenderManifestEntries &&
     Object.keys(state.prerenderManifestEntries).length > 0;
@@ -25,12 +30,8 @@ export function postprocessBundle(state: DiscoveryState): void {
     Object.keys(state.staticManifestEntries).length > 0;
   if (!hasPrerenderData && !hasStaticData) return;
 
-  // Find RSC entry (recorded in generateBundle, fallback to dist/rsc/index.js)
-  const rscEntryPath = resolve(
-    state.projectRoot,
-    "dist/rsc",
-    state.rscEntryFileName ?? "index.js",
-  );
+  // Find RSC entry (recorded in generateBundle, fallback to index.js)
+  const rscEntryPath = resolve(rscOutDir, state.rscEntryFileName ?? "index.js");
 
   // 1. Evict handler code from whichever chunks contain handler exports.
   // onDemand retention needs no cross-check here: the chunk scan marks
@@ -63,7 +64,7 @@ export function postprocessBundle(state: DiscoveryState): void {
 
   for (const target of evictionTargets) {
     for (const info of target.infos) {
-      const chunkPath = resolve(state.projectRoot, "dist/rsc", info.fileName);
+      const chunkPath = resolve(rscOutDir, info.fileName);
       try {
         const code = readFileSync(chunkPath, "utf-8");
         const result = evictHandlerCode(
@@ -98,6 +99,7 @@ export function postprocessBundle(state: DiscoveryState): void {
       try {
         let totalBytes = copyStagedBuildAssets(
           state.projectRoot,
+          rscOutDir,
           Object.values(state.prerenderManifestEntries!),
         );
 
@@ -114,10 +116,7 @@ export function postprocessBundle(state: DiscoveryState): void {
           `export default m;`,
           "",
         ].join("\n");
-        const manifestPath = resolve(
-          state.projectRoot,
-          "dist/rsc/__prerender-manifest.js",
-        );
+        const manifestPath = resolve(rscOutDir, "__prerender-manifest.js");
         writeFileSync(manifestPath, manifestCode);
         totalBytes += Buffer.byteLength(manifestCode);
 
@@ -145,6 +144,7 @@ export function postprocessBundle(state: DiscoveryState): void {
         const manifestEntries: string[] = [];
         let totalBytes = copyStagedBuildAssets(
           state.projectRoot,
+          rscOutDir,
           Object.values(state.staticManifestEntries!),
         );
 
@@ -161,10 +161,7 @@ export function postprocessBundle(state: DiscoveryState): void {
         // shell manifests), so the thunk table stays off the worker's eager
         // cold-start path (issue #760) — it grows O(#Static handlers).
         const manifestCode = `const m={${manifestEntries.join(",")}};globalThis.__STATIC_MANIFEST=m;export default m;\n`;
-        const manifestPath = resolve(
-          state.projectRoot,
-          "dist/rsc/__static-manifest.js",
-        );
+        const manifestPath = resolve(rscOutDir, "__static-manifest.js");
         writeFileSync(manifestPath, manifestCode);
         totalBytes += Buffer.byteLength(manifestCode);
 

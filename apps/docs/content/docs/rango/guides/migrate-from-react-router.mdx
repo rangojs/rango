@@ -598,11 +598,11 @@ return new Response(response.body, {
 
 Keep the custom entry itself (host/site resolution, sessions, proxy fallback) — that's real product logic. If a legacy proxy branch has to buffer to rewrite HTML, make sure it never runs on the `router.fetch()` result.
 
-**Use `vite dev` / `vite preview` for local work, not `wrangler dev`.** Both run your Worker in Miniflare with your bindings, and both stream. `wrangler dev`'s local gzip compression can buffer the response, so streaming looks broken locally even though deployed Cloudflare compression streams. `vite dev` reads `.dev.vars` live; `vite preview` reads the copy made during the last build, so re-run `vite build` after editing it.
+**Use `vite dev` / `vite preview` for local work, not `wrangler dev`.** Both run your Worker in Miniflare with your bindings, and both stream. `wrangler dev`'s local gzip compression can buffer the response, so streaming looks broken locally even though deployed Cloudflare compression streams. Both read `.dev.vars` when they start, and only the secrets that `cloudflare.config.ts` declares with `bindings.secret()` reach `ctx.env`.
 
-**Move build output paths from `build/` to `dist/`.** RR7's `react-router build` wrote to `build/`; Rango's `vite build` writes client assets to `dist/client/` and the Worker to `dist/rsc/`. Update `assets.directory` in your Wrangler config and any cleanup scripts that referenced `build/`.
+**Move build output paths from `build/` to `.cloudflare/output/`.** RR7's `react-router build` wrote to `build/`; Rango's `vite build` with `@cloudflare/vite-plugin` 2 writes the Worker and the client assets under `.cloudflare/output/`. Update `.gitignore` and any cleanup scripts that referenced `build/`. (Version 1 of the plugin writes to `dist/client/` and `dist/rsc/`.)
 
-**Deploy the built Worker, not the source entry.** `vite build` writes a deployable config at `dist/rsc/wrangler.json` (`dist/<name>/wrangler.json` if your RSC environment has a different name). Deploy it with `wrangler deploy -c dist/rsc/wrangler.json`; a plain `wrangler deploy` run right after the build also picks it up. Never deploy the source config or skip the fresh build: Wrangler's bundler cannot rebuild Rango's `virtual:rsc-router/*` modules.
+**Deploy the built Worker, not the source entry.** `cf deploy` runs the Vite build and uploads its output. Don't point `wrangler deploy` at the source entry: Wrangler's bundler cannot rebuild Rango's `virtual:rsc-router/*` modules. On version 1 of the plugin, run `wrangler deploy` right after `vite build`; it picks up the config the build generated.
 
 See [Setup](/docs/rango/getting-started) for the Worker entry itself.
 
@@ -636,7 +636,7 @@ See [Setup](/docs/rango/getting-started) for the Worker entry itself.
 12. Replace a custom theme provider with `theme: true` in `createRouter`
 13. Run `npx rango generate src/` to generate route types (see [CLI](/docs/rango/reference/cli))
 14. Verify no shims: `grep -rnE "from ['\"](react-router|@remix-run)" src/ app/` returns nothing, no mock modules or aliases exist, and the packages are out of `package.json`
-15. On Workers: remove stream buffering from the Worker entry, switch local dev to `vite dev` / `vite preview`, move `build/` paths to `dist/`, and deploy from `dist/rsc/wrangler.json`
+15. On Workers: remove stream buffering from the Worker entry, switch local dev to `vite dev` / `vite preview`, move `build/` paths to `.cloudflare/output/`, and deploy with `cf deploy`
 
 <Cards>
   <Card href="/docs/rango/guides/comparison" title="Comparison">

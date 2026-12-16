@@ -317,10 +317,11 @@ export function stageBuildAssetModule(
 
 export function copyStagedBuildAssets(
   projectRoot: string,
+  rscOutDir: string,
   fileNames: Iterable<string>,
 ): number {
   const stagedDir = getStagedAssetDir(projectRoot);
-  const distAssetsDir = resolve(projectRoot, "dist/rsc/assets");
+  const distAssetsDir = resolve(rscOutDir, "assets");
   mkdirSync(distAssetsDir, { recursive: true });
 
   let totalBytes = 0;

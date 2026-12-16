@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { cloudflareOutput } from "@shared/e2e";
 import { useFixture } from "./fixture";
 import {
   waitForHydration,
@@ -589,36 +590,38 @@ test.describe("static-handler timestamp stability (production)", () => {
 // ==========================================================================
 
 test.describe("static-handler build output (production)", () => {
-  const DIST = path.resolve("dist");
+  const OUTPUT = cloudflareOutput(path.resolve("."));
 
   let clientBundle: string;
   let ssrBundle: string;
   let staticHandlersBundle: string;
 
   test.beforeAll(() => {
-    clientBundle = readAllFiles(path.join(DIST, "client/assets"))
-      .map((f) => fs.readFileSync(path.join(DIST, "client/assets", f), "utf-8"))
-      .join("\n");
-    ssrBundle = readAllFiles(path.join(DIST, "rsc/ssr/assets"))
+    clientBundle = readAllFiles(path.join(OUTPUT.client, "assets"))
       .map((f) =>
-        fs.readFileSync(path.join(DIST, "rsc/ssr/assets", f), "utf-8"),
+        fs.readFileSync(path.join(OUTPUT.client, "assets", f), "utf-8"),
       )
+      .join("\n");
+    ssrBundle = readAllFiles(path.join(OUTPUT.ssr, "assets"))
+      .map((f) => fs.readFileSync(path.join(OUTPUT.ssr, "assets", f), "utf-8"))
       .join("\n");
 
     // After manualChunks removal (#436), static handler stubs are inlined
     // into the RSC entry/worker-entry chunk instead of a separate
     // __static-handlers file. Under Rolldown (Vite 8) that entry is
-    // dist/rsc/index.js (Rollup placed it in an assets/ chunk), so include the
+    // the bundle's index.js (Rollup placed it in an assets/ chunk), so include the
     // entry too. Exclude __pr-*/__st-* prerender asset files (rendered output,
     // not handler code).
-    const rscEntry = path.join(DIST, "rsc/index.js");
+    const rscEntry = path.join(OUTPUT.rsc, "index.js");
     staticHandlersBundle =
       (fs.existsSync(rscEntry)
         ? fs.readFileSync(rscEntry, "utf-8") + "\n"
         : "") +
-      readAllFiles(path.join(DIST, "rsc/assets"))
+      readAllFiles(path.join(OUTPUT.rsc, "assets"))
         .filter((f) => !f.startsWith("__pr-") && !f.startsWith("__st-"))
-        .map((f) => fs.readFileSync(path.join(DIST, "rsc/assets", f), "utf-8"))
+        .map((f) =>
+          fs.readFileSync(path.join(OUTPUT.rsc, "assets", f), "utf-8"),
+        )
         .join("\n");
   });
 

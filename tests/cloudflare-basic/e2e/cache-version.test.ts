@@ -14,7 +14,7 @@ import {
  *
  * The app is tests/cloudflare-basic/.cache-version-fixture: a host router with
  * two sub-apps on a CFCacheStore with KV. miniflare persists the Cache API and
- * KV under the working copy's .wrangler/, so entries outlive a server restart
+ * KV under the working copy's .cloudflare/, so entries outlive a server restart
  * the way they do on the edge. The suite builds a private copy four times
  * (baseline, unchanged rebuild, a server change to app A, a client change) and
  * restarts the server on each build.

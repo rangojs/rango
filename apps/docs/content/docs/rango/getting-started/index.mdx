@@ -8,11 +8,11 @@ A Rango app needs a Vite config with the `rango()` plugin, a `urls.tsx` route tr
 
 ## Install
 
-Rango requires Node 24 or newer, React 19.2.8 or newer, and Vite 8.
+Rango requires Node 24 or newer (24.22 or newer for `cf`, Cloudflare's CLI), React 19.2.8 or newer, and Vite 8.
 
 ```bash
 npm install @rangojs/router react react-dom
-npm install -D vite @cloudflare/vite-plugin wrangler
+npm install -D vite @cloudflare/vite-plugin cf
 ```
 
 ## Vite config
@@ -27,7 +27,6 @@ export default defineConfig({
   plugins: [
     rango({ preset: "cloudflare" }),
     cloudflare({
-      configPath: "./wrangler.json",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
     }),
   ],
@@ -35,6 +34,24 @@ export default defineConfig({
 ```
 
 The `rango()` plugin owns the RSC wiring (it bundles `@vitejs/plugin-rsc`), route discovery, and route-type generation. `preset` picks the deployment target: `"node"` (the default), `"cloudflare"`, or `"vercel"`. On Cloudflare, `cloudflare()` comes after `rango()`, and its `viteEnvironment` must name the `rsc` environment with `ssr` as a child.
+
+`cloudflare.config.ts` describes the Worker itself:
+
+```typescript
+// cloudflare.config.ts
+import { defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-rango-app",
+    entrypoint: "./src/worker.rsc.tsx",
+    compatibilityDate: "2026-12-01",
+    compatibilityFlags: ["nodejs_compat", "nodejs_als"],
+  },
+});
+```
+
+This is the config file of `@cloudflare/vite-plugin` 2. Rango also works with version 1, which reads `wrangler.json`.
 
 `@vitejs/plugin-react` is optional. Add `react()` before `rango()` only if you want Fast Refresh or the [React Compiler](/docs/rango/guides/react-compiler).
 
@@ -134,7 +151,7 @@ export default {
 
 Don't write `export default { fetch: router.fetch }`. Workers call `fetch(request, env, ctx)`, while `router.fetch` takes `(request, { env, ctx })`, so handlers would see an empty `ctx.env` and the `ExecutionContext` would be lost.
 
-Run `npx vite dev` to serve the app from the Workers runtime locally, and `npx vite build` to produce the production Worker. Then `npx wrangler deploy` ships the build output.
+Run `npx vite dev` to serve the app from the Workers runtime locally, and `npx vite build` followed by `npx vite preview` to try the production Worker. `npx cf deploy` builds and ships it.
 
 ## Typed environment
 

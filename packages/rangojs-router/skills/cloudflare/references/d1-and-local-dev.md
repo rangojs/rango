@@ -16,41 +16,46 @@ testing that `vite dev` and `vite preview` behave like the deployed Worker.
 Create real resource IDs before the first deploy:
 
 ```bash
-pnpm exec wrangler d1 create my-app
-pnpm exec wrangler kv namespace create CACHE_KV
+pnpm exec cf auth login
+pnpm exec cf d1 create --name my-app
+pnpm exec cf kv namespaces create --title CACHE_KV
 ```
 
-Copy the returned IDs into `wrangler.json`:
+Copy the returned IDs into `cloudflare.config.ts`:
 
-```json
-{
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "my-app",
-      "database_id": "<d1-id>",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "kv_namespaces": [{ "binding": "CACHE_KV", "id": "<kv-id>" }]
-}
+```typescript
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    // name, entrypoint, compatibility settings...
+    env: {
+      DB: bindings.d1({ name: "my-app", id: "<d1-id>" }),
+      CACHE_KV: bindings.kv({ id: "<kv-id>" }),
+    },
+  },
+});
 ```
 
-Do not deploy placeholder IDs. Keep binding names identical in `wrangler.json`
-and `AppBindings`; `ctx.env.DB` is the configured binding, not a global.
+Do not deploy placeholder IDs. Keep binding names identical in
+`cloudflare.config.ts` and `AppBindings`; `ctx.env.DB` is the configured binding, not a global.
 
 ## Apply D1 migrations
 
 ```bash
 # Generate SQL with your migration tool first, then:
-pnpm exec wrangler d1 migrations apply my-app --local
-pnpm exec wrangler d1 migrations apply my-app --remote
+pnpm exec cf d1 migrations apply <d1-id> --local
+pnpm exec cf d1 migrations apply <d1-id>
 ```
 
-The Cloudflare Vite plugin and `wrangler d1 ... --local` use the same local
-Miniflare persistence for the project. A migration applied through the CLI is
-therefore visible to both `vite dev` and `vite preview`; treat the internal
-`.wrangler/state` layout as an implementation detail.
+The command takes the database ID, not its name, and reads `./migrations`
+(`--dir` changes that). Without `--local` it changes the remote database.
+
+The Cloudflare Vite plugin and `cf ... --local` share the project's local state.
+A migration applied through the CLI is therefore visible to both `vite dev` and
+`vite preview`; treat the internal `.cloudflare/state` layout as an
+implementation detail. Local data from `@cloudflare/vite-plugin` 1 stays in
+`.wrangler/state` and is not carried over: apply the migrations again.
 
 Add a real handler probe while setting up the binding, then remove it after the
 first production-shaped test. `path.json` is a response route (`/response-routes`):
@@ -112,16 +117,26 @@ SESSION_SECRET=
 STRIPE_WEBHOOK_SECRET=
 ```
 
-Loading differs by command:
+Declare every secret in `cloudflare.config.ts`:
 
-| Command        | Source                                                      |
-| -------------- | ----------------------------------------------------------- |
-| `vite dev`     | live project `.dev.vars`                                    |
-| `vite preview` | `dist/<environment>/.dev.vars` copied during the last build |
-| `wrangler dev` | project `.dev.vars`                                         |
+```typescript
+env: {
+  SESSION_SECRET: bindings.secret(),
+  STRIPE_WEBHOOK_SECRET: bindings.secret(),
+},
+```
 
-Rebuild after changing `.dev.vars` before testing preview. Use
-`wrangler secret put NAME` for production secrets; `.dev.vars` is local only.
+A name in `.dev.vars` that the config does not declare never reaches `ctx.env`,
+and nothing warns about it. A declared secret with no value prints a "Missing
+required secrets" warning in `vite dev`.
+
+`vite dev` and `vite preview` both read the project's `.dev.vars` when they
+start; restart preview after changing it. With `@cloudflare/vite-plugin` 1,
+preview reads a copy made during the last build, so rebuild instead.
+
+Set a production secret with
+`pnpm exec cf workers secrets update NAME --worker my-rango-app --type secret_text`,
+which asks for the value or reads it from stdin. `.dev.vars` is local only.
 
 Keep behavior-forcing e2e flags separate from a developer's default local
 profile. A copied `.dev.vars.example` that enables every production gate makes

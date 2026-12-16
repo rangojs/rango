@@ -29,6 +29,7 @@ import {
   generatePerRouterModule,
 } from "./discovery/virtual-module-codegen.js";
 import { postprocessBundle } from "./discovery/bundle-postprocess.js";
+import { environmentOutDir } from "./discovery/router-versions-phase.js";
 import { devServerPhase } from "./discovery/dev-server-phase.js";
 import {
   buildDiscoveryPhase,
@@ -265,7 +266,14 @@ export function createRouterDiscoveryPlugin(
         // no prerender/static data to process and would just do redundant file I/O.
         if (this.environment && this.environment.name !== "rsc") return;
         timedSync(debugBuild, "closeBundle postprocessBundle", () =>
-          postprocessBundle(s),
+          postprocessBundle(
+            s,
+            environmentOutDir(
+              { environments: { rsc: this.environment } },
+              s.projectRoot,
+              "rsc",
+            ),
+          ),
         );
       },
     },

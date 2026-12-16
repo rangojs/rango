@@ -195,10 +195,10 @@ sections are in [`../cloudflare/references/streaming-and-deploy.md`](../cloudfla
         `.dev.vars` + provide bindings); stop using `wrangler dev` for local
         verification — its local gzip can buffer and hide streaming. See
         [Use Vite for local RSC work](../cloudflare/references/streaming-and-deploy.md#use-vite-for-local-rsc-work).
-17. [ ] Move build output paths from RR7's `build/` to vite's `dist/`: client
-        assets land in `dist/client/`; update cleanup scripts to match.
-18. [ ] Deploy with the generated config (`wrangler deploy -c dist/rsc/wrangler.json`,
-        or `dist/<name>/wrangler.json` for a custom RSC environment name), not a
-        root `wrangler deploy` against the source worker entry (Wrangler cannot
+17. [ ] Move build output paths from RR7's `build/` to `.cloudflare/output/`
+        (`dist/` with `@cloudflare/vite-plugin` 1); update cleanup scripts and
+        `.gitignore` to match.
+18. [ ] Deploy with `cf deploy`, which uploads what `vite build` produced, not
+        with `wrangler deploy` against the source worker entry (Wrangler cannot
         rebuild Rango's Vite virtual modules). See
         [Deploy the built Worker](../cloudflare/references/streaming-and-deploy.md#deploy-the-built-worker).

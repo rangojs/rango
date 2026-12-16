@@ -18,7 +18,7 @@ interface GroupRss {
 
 /**
  * Total RSS in KB for a process group, plus the workerd-only subset.
- * This is toolchain RSS (node/vite/wrangler + workerd), NOT isolate heap —
+ * This is toolchain RSS (node/vite + workerd), NOT isolate heap —
  * label it accordingly wherever it is reported.
  */
 export function getGroupRss(pid: number): GroupRss {
@@ -115,8 +115,8 @@ function spawnServer(command: string[], cwd: string, label: string) {
     nodeOptions: { cwd, detached: true },
   }).process!;
 
-  // Only stderr is accumulated (for error reporting): wrangler logs every
-  // request to stdout, so an unbounded stdout accumulator grows toward tens
+  // Only stderr is accumulated (for error reporting): the server logs
+  // to stdout, so an unbounded stdout accumulator grows toward tens
   // of MB across a long bench and is read by nothing — findPort keeps its
   // own bounded buffer until the port appears.
   let stderr = "";
@@ -257,10 +257,14 @@ export async function startProdServer(
   options: ProdServerOptions = {},
 ): Promise<Server> {
   const command = [
-    binPath(cwd, "wrangler"),
-    "dev",
+    binPath(cwd, "vite"),
+    "preview",
+    // waitForPortOpen probes 127.0.0.1; vite's default can bind ::1 only.
+    "--host",
+    "127.0.0.1",
     "--port",
     String(options.port ?? 0),
+    "--strictPort",
   ];
   const srv = spawnServer(command, cwd, "prod");
   const port = await srv.findPort();

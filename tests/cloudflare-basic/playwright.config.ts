@@ -66,8 +66,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      // Build first so dist/ is ready for production tests and deps_ssr is
-      // populated before the dev server starts (wrangler's module runner does
+      // Build first so the output is ready for production tests and deps_ssr is
+      // populated before the dev server starts (the Worker's module runner does
       // not recover from ERR_OUTDATED_OPTIMIZED_DEP if the build runs later).
       //
       // RANGO_MANIFEST_TEXT=1 forces the route manifest through the workerd
@@ -78,7 +78,7 @@ export default defineConfig({
       // deterministically. Dev is unaffected (the channel is build-only).
       // RANGO_E2E_RENDER_TIMEOUT=1 arms the render-timeout diagnostics fixture
       // in src/router.tsx (vite.config.ts inlines it via `define`). This
-      // webServer runs the build, so the flag is baked into dist/ that the
+      // webServer runs the build, so the flag is baked into the output the
       // production preview below serves — both dev and (production) describes of
       // render-timeout-stage.test.ts get the 15s deadline + onTimeout. It is off
       // on every non-e2e build. INTERNAL_RANGO_SUSPENSE_AUDIT=1 turns on the
@@ -100,7 +100,7 @@ export default defineConfig({
     },
     {
       // Shared preview server for all production tests. Started after the dev
-      // server (which includes the build step) so dist/ is guaranteed to exist.
+      // server (which includes the build step) so its output is guaranteed to exist.
       // RANGO_E2E_RENDER_TIMEOUT=1 kept in sync with the dev webServer above so
       // a preview-triggered rebuild bakes in the same render-timeout fixture.
       command: `./node_modules/.bin/vite preview --port ${PREVIEW_PORT}`,

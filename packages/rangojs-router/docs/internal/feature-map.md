@@ -1064,7 +1064,10 @@ The visitor's theme reads (the handler and middleware `ctx.theme`, `getRequestCo
 - `buildEnv` Vite plugin option for build-time `ctx.env` access (KV, D1, etc.)
 - `"auto"` mode calls `wrangler.getPlatformProxy()` for Cloudflare presets,
   with the wrangler config found upward from the Vite root (not `process.cwd()`)
-  and persisted state under the Vite root's `.wrangler/state/v3`
+  and persisted state under the Vite root's `.wrangler/state/v3`, or
+  `.cloudflare/state/v3` next to a `cloudflare.config.ts`
+  (`@cloudflare/vite-plugin` 2). A `cloudflare.config.ts` without a Wrangler
+  file beside it is an error, since the proxy would resolve to an empty env
   (`wranglerProxyOptions` in `vite/discovery/build-env.ts`)
 - Applies to both production build and dev `/__rsc_prerender` evaluation
 - Dev `/__rsc_prerender` memoizes rendered payloads between HMR edits, keyed by

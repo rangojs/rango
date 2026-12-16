@@ -421,7 +421,8 @@ where an entry came from. Design:
    `computeProductionHash`).
 3. Entries are stamped with the MAIN build's version (the version plugin's
    value folded into the shipped worker) and staged as `__ps-*.js` asset
-   modules under `dist/rsc/assets/`, with a lazy `__shell-manifest.js` and a
+   modules under the RSC output's `assets/` (`dist/rsc/`, or wherever the
+   Cloudflare plugin builds to), with a lazy `__shell-manifest.js` and a
    `globalThis.__loadShellManifestModule` injection into the RSC entry —
    mirroring the prerender payload manifest. No static file serving; the
    worker handles every request.

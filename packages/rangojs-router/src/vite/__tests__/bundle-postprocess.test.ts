@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { rmSync } from "node:fs";
 import { postprocessBundle } from "../discovery/bundle-postprocess.js";
 import {
   createClientUrlRevalidateIndex,
@@ -95,7 +102,7 @@ describe("postprocessBundle - static asset hashing", () => {
       },
     });
 
-    postprocessBundle(state);
+    postprocessBundle(state, join(tmpDir, "dist", "rsc"));
 
     const assetsDir = join(tmpDir, "dist", "rsc", "assets");
     const assets = readdirSync(assetsDir).filter((f) => f.startsWith("__st-"));
@@ -125,7 +132,7 @@ describe("postprocessBundle - static asset hashing", () => {
       },
     });
 
-    postprocessBundle(state);
+    postprocessBundle(state, join(tmpDir, "dist", "rsc"));
 
     const assetsDir = join(tmpDir, "dist", "rsc", "assets");
     const assets = readdirSync(assetsDir).filter((f) => f.startsWith("__st-"));
@@ -152,10 +159,88 @@ describe("postprocessBundle - static asset hashing", () => {
       },
     });
 
-    postprocessBundle(state);
+    postprocessBundle(state, join(tmpDir, "dist", "rsc"));
 
     const assetsDir = join(tmpDir, "dist", "rsc", "assets");
     const assets = readdirSync(assetsDir).filter((f) => f.startsWith("__st-"));
     expect(assets.length).toBe(2);
+  });
+});
+
+describe("postprocessBundle - output directory", () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), "bundle-postprocess-out-"));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  // @cloudflare/vite-plugin 1 and the node preset build to dist/rsc;
+  // @cloudflare/vite-plugin 2 builds to a directory of its own.
+  it.each([
+    ["dist/rsc", ["dist", "rsc"]],
+    [
+      "the Cloudflare build output",
+      [".cloudflare", "output", "v1", "workers", "default", "bundle"],
+    ],
+  ])("evicts handlers and writes every asset in %s", (_name, segments) => {
+    const outDir = join(tmpDir, ...segments);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(
+      join(outDir, "index.js"),
+      'const Page = Prerender(async () => "SECRET_HANDLER_BODY", "page#Page");\nexport { Page };\n',
+    );
+    const prerendered = stageBuildAssetModule(
+      tmpDir,
+      "__pr",
+      JSON.stringify("0:D{}\n"),
+    );
+    const rendered = stageBuildAssetModule(
+      tmpDir,
+      "__st",
+      JSON.stringify("1:D{}\n"),
+    );
+    const state = createMinimalState(tmpDir, {
+      prerenderManifestEntries: { "page/": prerendered },
+      staticManifestEntries: { "static#Page": rendered },
+      handlerChunkInfoMap: new Map([
+        [
+          "index.js",
+          {
+            fileName: "index.js",
+            exports: [
+              {
+                name: "Page",
+                handlerId: "page#Page",
+                passthrough: false,
+                onDemand: false,
+              },
+            ],
+          },
+        ],
+      ]),
+    });
+
+    postprocessBundle(state, outDir);
+
+    const entry = readFileSync(join(outDir, "index.js"), "utf-8");
+    expect(entry).not.toContain("SECRET_HANDLER_BODY");
+    expect(entry).toContain('import("./__prerender-manifest.js")');
+    expect(entry).toContain('import("./__static-manifest.js")');
+    expect(
+      readFileSync(join(outDir, "__prerender-manifest.js"), "utf-8"),
+    ).toContain(prerendered);
+    expect(
+      readFileSync(join(outDir, "__static-manifest.js"), "utf-8"),
+    ).toContain(rendered);
+    expect(readdirSync(join(outDir, "assets")).sort()).toEqual(
+      [prerendered, rendered].sort(),
+    );
+    if (segments[0] !== "dist") {
+      expect(existsSync(join(tmpDir, "dist"))).toBe(false);
+    }
   });
 });

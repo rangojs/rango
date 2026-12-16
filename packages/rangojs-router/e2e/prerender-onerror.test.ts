@@ -8,7 +8,7 @@ import { x } from "tinyexec";
  * Uses a DEDICATED fixture app (e2e/prerender-onerror) with its own projectRoot, so
  * its dist/ and staged-asset dir are never shared with — or raced by — any other e2e
  * app's build. (The rango plugin's closeBundle writes the prerender/static manifests
- * straight into <projectRoot>/dist/rsc regardless of Vite's build.write, so a shared
+ * straight into the RSC output directory regardless of Vite's build.write, so a shared
  * app can't be isolated by write:false alone — only a separate projectRoot works.)
  *
  * The app exports an erroring Prerender route (PrerenderBoom, registered only when

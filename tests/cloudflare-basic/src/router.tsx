@@ -60,7 +60,7 @@ export const router = createRouter<AppBindings>({
   // behind RANGO_E2E_RENDER_TIMEOUT (inlined by vite.config.ts `define`, set on
   // the e2e webServers in playwright.config.ts) so the 15s render-start deadline
   // + onTimeout bookkeeping applies ONLY under the e2e run — never on a real
-  // `vite dev`/`preview`/`wrangler deploy`, and never on the vitest unit suite
+  // `vite dev`/`preview`/`cf deploy`, and never on the vitest unit suite
   // (which builds its own router). Router-level `timeouts` cannot be scoped
   // per-test on the shared e2e webServer, so all e2e requests see the 15s
   // deadline; that is well above any healthy request and never reaches a deploy.

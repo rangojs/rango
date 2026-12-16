@@ -11,10 +11,10 @@ from the Vercel Shop docs design; the homepage and Rango docs are in place, the
 pnpm dev      # generates content metadata, then vite dev (miniflare)
 pnpm build    # generates content metadata, then vite build
 pnpm preview  # serve the production build in workerd
-pnpm deploy   # wrangler deploy
+pnpm deploy   # cf deploy (builds first)
 ```
 
-Set the `SITE_URL` wrangler var on the deployed worker so the
+Set the `SITE_URL` Worker var on the deployed worker so the
 machine-readable routes (llms.txt, sitemap.xml, rss.xml) emit absolute URLs
 with the real origin.
 
@@ -26,7 +26,7 @@ with the real origin.
   `dev` and `build`; run manually with `pnpm content:gen`.
 - `src/router.tsx` — router entry: document, theme, segment cache
   (`CFCacheStore`, namespaced per worker version).
-- `src/worker.rsc.tsx` — Workers fetch handler; `wrangler.json` points here.
+- `src/worker.rsc.tsx` — Workers fetch handler; `cloudflare.config.ts` points here.
 - `src/urls.tsx` — route definitions.
 - `src/routes/` — home, docs, and machine-readable (llms.txt / markdown
   negotiation) route handlers.

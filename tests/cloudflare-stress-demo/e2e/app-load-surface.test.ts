@@ -83,7 +83,7 @@ async function expectCachedSegmentServesStoredRender(
   // CFCacheStore.set() schedules L1 cache.put via ctx.waitUntil (non-blocking).
   // A GET issued before that put is visible is another miss, so two back-to-back
   // reads can disagree even though the write will land (vite-plugin-cloudflare
-  // dev is slower to surface the put than wrangler preview). Poll until two
+  // dev is slower to surface the put than vite preview). Poll until two
   // consecutive reads agree — that is the stored render. Matching the first
   // timestamp is the wrong contract: a later miss can overwrite the in-flight
   // first put (see tests/cloudflare-basic/e2e/cache-tag.test.ts).

@@ -24,7 +24,7 @@
  * without a tracing destination, an older runtime — `executionContext.tracing`
  * is undefined and every span call falls through to the work directly, so the
  * request behaves exactly as if tracing were off. Whether spans are actually
- * recorded is governed by the `observability`/tracing block in wrangler config.
+ * recorded is governed by the `observability`/tracing block in the Worker config.
  *
  * Span duration note: enterSpan ends a span when its callback's returned value
  * (or promise) settles. For the streaming phases (request/render/ssr) that is at

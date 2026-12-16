@@ -157,8 +157,11 @@ Note the **comparison** form `$[i] === Symbol.for("react.memo_cache_sentinel")`
 is only emitted for components with input-independent JSX, so it is reliable over
 the **whole** client bundle, not necessarily in one chosen module. (React core
 also defines that symbol once with a single `=` assignment, so count comparisons,
-not the bare string.) Run the same grep over `dist/rsc` / `dist/ssr` and you
-should find **none** — that is the client-only contract.
+not the bare string.) Run the same grep over the server
+output (`dist/rsc` / `dist/ssr`) and you should find **none** — that is the
+client-only contract. With `@cloudflare/vite-plugin` 2 the client bundle is in
+`.cloudflare/output/v1/workers/default/assets` and the server output in
+`.cloudflare/output/v1/workers/default/bundle`.
 
 Output is not byte-identical to Babel's: the port tracks React's experimental
 compiler channel, so a handful of components memoize a different number of

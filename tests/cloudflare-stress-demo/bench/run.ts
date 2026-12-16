@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { cloudflareOutput } from "@shared/e2e/cloudflare-output";
 import autocannon from "autocannon";
 import {
   coldStartPaths,
@@ -60,7 +61,7 @@ const { values: args } = parseArgs({
     /**
      * Bench a REMOTE deployment (e.g. the deployed workers.dev URL) instead
      * of spawning a local server. Skips build, cold-restart phase, and RSS
-     * (no local process). Run it right after `wrangler deploy` and the
+     * (no local process). Run it right after `cf deploy` and the
      * one-shot "edge first hits" pass catches genuinely cold isolates.
      * Numbers include network RTT from this machine — comparative across
      * scenarios (same RTT baseline), and the only source of absolute
@@ -183,15 +184,16 @@ function collectDirSize(dir: string): {
 }
 
 function collectBuildSizes(buildTimeMs: number): BuildSizes {
-  const dist = path.join(CWD, "dist");
-  const client = collectDirSize(path.join(dist, "client"));
-  const rsc = collectDirSize(path.join(dist, "rsc"));
-  const ssr = collectDirSize(path.join(dist, "ssr"));
+  const output = cloudflareOutput(CWD);
+  const client = collectDirSize(output.client);
+  const rsc = collectDirSize(output.rsc);
+  const ssr = collectDirSize(output.ssr);
   return {
     client,
     rsc: { totalBytes: rsc.totalBytes },
     ssr: { totalBytes: ssr.totalBytes },
-    total: client.totalBytes + rsc.totalBytes + ssr.totalBytes,
+    // ssr is nested in the rsc bundle, so rsc already counts it.
+    total: client.totalBytes + rsc.totalBytes,
     buildTimeMs,
   };
 }
