@@ -4,9 +4,11 @@ import {
   test,
   type BrowserContext,
   type Page,
+  type Request,
   type Route,
 } from "@playwright/test";
 import { expectConsole } from "./console-guard.js";
+import { cutAnswers } from "./cut-answer.js";
 import { waitForShellHydration } from "./shell-request.js";
 
 /**
@@ -16,9 +18,11 @@ import { waitForShellHydration } from "./shell-request.js";
  * to the nearest <ErrorBoundary>. The router's full-page Connection Error
  * screen shows only for an error nobody handled, and never over a page the
  * user moved to. An earlier action that left its render to the lost one shows
- * its write. Fixture: ActionLostControls in action-boundary.client.tsx in
- * each app, on /action-boundary/page; both apps call this from a dev and a
- * (production) describe.
+ * its write. An answer cut mid-way counts as lost, for a navigation too, and
+ * for an action also once its result was read and the page still streams.
+ * Fixture: ActionLostControls in action-boundary.client.tsx in each app, on
+ * /action-boundary/page; both apps call this from a dev and a (production)
+ * describe.
  */
 
 export interface ActionLostScenarioOptions {
@@ -83,7 +87,7 @@ export function runActionLostTests(options: ActionLostScenarioOptions): void {
 
     await page.getByTestId("ab-lost-caught").click();
     await expect(page.getByTestId("ab-lost-message")).toHaveText(
-      "not confirmed",
+      "not confirmed: NetworkError",
     );
     await expectPageKept(page);
     await expect(page.getByTestId("ab-nav-state")).toHaveText("idle");
@@ -117,6 +121,79 @@ export function runActionLostTests(options: ActionLostScenarioOptions): void {
       await page.getByTestId(button).click();
       await expect(connectionError(page)).toBeVisible();
       await expect(page.getByTestId("ab-page")).toHaveCount(0);
+    });
+  }
+
+  for (const [what, button, match, logged] of [
+    [
+      "an action with no catch",
+      "ab-lost-void",
+      (request: Request) => !!request.headers()["rsc-action"],
+      [],
+    ],
+    [
+      "a navigation",
+      "ab-to-other",
+      (request: Request) => request.url().includes("_rsc_partial"),
+      [/Network error during navigation/],
+    ],
+  ] as const) {
+    test(`${what} whose answer is cut mid-way shows the Connection Error screen`, async ({
+      page,
+      context,
+    }) => {
+      await open(context, page);
+      const stop = await cutAnswers(page, match);
+      try {
+        expectConsole(page, {
+          allow: [
+            /\[RootErrorBoundary\]/,
+            /Error reading tracking stream/,
+            ...logged,
+          ],
+        });
+        await page.getByTestId(button).click();
+        await expect(connectionError(page)).toBeVisible();
+      } finally {
+        stop();
+      }
+    });
+  }
+
+  for (const [how, button] of [
+    ["caught: the page stays", "ab-lost-caught"],
+    ["with no catch: the Connection Error screen shows", "ab-lost-void"],
+  ] as const) {
+    test(`an action whose connection is cut while a loader still streams, ${how}`, async ({
+      page,
+      context,
+    }) => {
+      await open(context, page);
+      await context.addCookies([
+        { name: "ab-slow-cart", value: "1", url: options.url("/") },
+      ]);
+      const stop = await cutAnswers(
+        page,
+        (request) => !!request.headers()["rsc-action"],
+        "streaming",
+      );
+      try {
+        expectConsole(page, { allow: [/Error reading tracking stream/] });
+        if (button === "ab-lost-void") {
+          expectConsole(page, { allow: [/\[RootErrorBoundary\]/] });
+        }
+        await page.getByTestId(button).click();
+        if (button === "ab-lost-void") {
+          await expect(connectionError(page)).toBeVisible();
+        } else {
+          await expect(page.getByTestId("ab-lost-message")).toHaveText(
+            "not confirmed: NetworkError",
+          );
+          await expectPageKept(page);
+        }
+      } finally {
+        stop();
+      }
     });
   }
 
@@ -163,7 +240,7 @@ export function runActionLostTests(options: ActionLostScenarioOptions): void {
 
     await lose(losing);
     await expect(page.getByTestId("ab-lost-message")).toHaveText(
-      "not confirmed",
+      "not confirmed: NetworkError",
     );
     await expect(page.getByTestId("ab-cart")).toHaveText("cart:1");
     await expectPageKept(page);
