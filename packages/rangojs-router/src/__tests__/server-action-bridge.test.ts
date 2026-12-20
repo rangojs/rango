@@ -1904,6 +1904,80 @@ describe("server-action-bridge follow-up", () => {
     await expect(second).resolves.toBe("two");
   });
 
+  // Two loaders on the page. "opened" re-ran D0, "save" wrote and re-ran D1.
+  const loaderSegment = (n: number, data: string) => ({
+    id: `R0D${n}.x`,
+    type: "loader",
+    loaderId: `x${n}`,
+    loaderData: data,
+  });
+  const reran = (n: number, data: string, value: string) => ({
+    metadata: {
+      pathname: "/",
+      segments: [loaderSegment(n, data)],
+      matched: ["L0", "R0", "R0D0.x", "R0D1.x"],
+      diff: [`R0D${n}.x`],
+      isPartial: true,
+    },
+    returnValue: { ok: true, data: value },
+  });
+  const twoLoaders = () => {
+    const t = setup();
+    t.cache.set("/", {
+      segments: [
+        layout,
+        route,
+        loaderSegment(0, "a:old"),
+        loaderSegment(1, "b:old"),
+      ],
+      stale: false,
+    });
+    t.store.getSegmentState.mockImplementation(() => ({
+      path: "/",
+      currentUrl: "http://localhost/",
+      currentSegmentIds: ["L0", "R0", "R0D0.x", "R0D1.x"],
+    }));
+    const shown = () =>
+      (t.cache.get("/")!.segments as Array<{ id: string; loaderData?: string }>)
+        .filter((s) => s.loaderData)
+        .map((s) => s.loaderData);
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await t.flush();
+    };
+    return { ...t, shown, settle };
+  };
+
+  it("an action whose response arrived but is not decoded yet keeps its write on screen past a sibling's consolidation", async () => {
+    const t = twoLoaders();
+    const opened = t.act("hash#opened");
+    const save = t.act("hash#save");
+    let decode!: () => void;
+    const decoded = new Promise<void>((resolve) => (decode = resolve));
+    // Both responses arrive; "opened" is decoded first.
+    await t.respond(1, reran(1, "b:saved", "save"), undefined, decoded);
+    await t.settle();
+    await t.respond(0, reran(0, "a:new", "opened"));
+    await t.settle();
+    decode();
+    await t.settle();
+    // One repair, after both: the server renders what it does not hold.
+    expect(t.fetchPartial).toHaveBeenCalledTimes(1);
+    const lacks = (s: { id: string }) =>
+      !t.refetches()[0]!.segmentIds.includes(s.id);
+    const segments = [
+      loaderSegment(0, "a:new"),
+      loaderSegment(1, "b:saved"),
+    ].filter(lacks);
+    t.answerRefetch(0, {
+      ...reran(0, "a:new", "").metadata,
+      segments,
+      diff: segments.map((s) => s.id),
+    });
+    await expect(opened).resolves.toBe("opened");
+    await expect(save).resolves.toBe("save");
+    expect(t.shown()).toEqual(["a:new", "b:saved"]);
+  });
+
   it("an action resolves with its value when a navigation aborts its repair as the repair renders", async () => {
     const t = setup();
     const first = t.act("hash#first");
@@ -1990,6 +2064,23 @@ describe("server-action-bridge follow-up", () => {
       unreadable.catch(() => {});
       await t.respond(1, saved("two"), {}, unreadable);
       await expect(t.second).rejects.toThrow("Connection closed.");
+      await t.flush();
+      expect(t.followUps()).toEqual(["http://localhost/"]);
+    });
+
+    it("an answer that had arrived when the earlier action skipped, and then cannot be read: the page is followed up", async () => {
+      const t = setup();
+      const first = t.act("hash#first");
+      const second = t.act("hash#second");
+      let cut!: (error: Error) => void;
+      const decoded = new Promise<void>((_, reject) => (cut = reject));
+      await t.respond(1, saved("two"), {}, decoded);
+      await t.respond(0, saved("one"));
+      await expect(first).resolves.toBe("one");
+      expect(t.refetches()).toEqual([]);
+
+      cut(new Error("Connection closed."));
+      await expect(second).rejects.toThrow("Connection closed.");
       await t.flush();
       expect(t.followUps()).toEqual(["http://localhost/"]);
     });

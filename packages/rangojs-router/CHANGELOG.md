@@ -37,6 +37,18 @@ could not be read, the page kept showing the data from before the first.
 action's update. If the connection is still down, that refetch fails too, and
 the update shows when the page next loads its data.
 
+### Fixed: an action's change no longer disappears when another action overlaps it
+
+**Before.** Two server actions overlapped on one page, each re-running
+different loaders, and both answers arrived at almost the same time. When the
+router decoded one answer before the other, it refetched the page without
+waiting for the second action's change. The change showed, and then that
+refetch drew the old value over it. The write had succeeded on the server, but
+the page stayed wrong until something else redrew it.
+
+**Now.** The refetch waits until every overlapping action of the page is
+decoded, so it includes what each of them changed.
+
 ## 0.38.3 (2026-12-10)
 
 ### Fixed: an action no longer rejects when a navigation interrupts the page refresh that follows it ([#1474](https://github.com/rangojs/rango/pull/1474))

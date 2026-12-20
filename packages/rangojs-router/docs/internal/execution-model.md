@@ -2579,6 +2579,12 @@ change (see Contract Change Process).
   left never holds back the render of an action sent from the page on screen
   (`concurrent-skip`), and its navigated-away landing clears only its own
   page's record (`pageConsolidation` in `browser/event-controller.ts`).
+  The last action of the page to be decoded consolidates, not the last to
+  answer: one whose response has arrived but is not decoded still holds its
+  siblings back, until the segments it re-rendered are on record
+  (`ActionEntry.recorded`). The refetch names the segments on record and is
+  merged over the page as it stood when the refetch was sent, so one sent
+  earlier would put the undecoded action's segments back to their old values.
 - **R4. One per batch, after the user, from an intercept's source.** The follow-up
   runs once, when the last action in flight exits (the action fence drops,
   `browser/action-fence.ts`). It waits for the navigation the user started to
@@ -3192,7 +3198,7 @@ should not be treated as equivalent.
   concurrent actions, after a navigation during the action, after an HMR
   update) renders in action mode the same way, and one the call waits for
   reports its loader's error as the action's `revalidationError`; an answer
-  cached while a sibling is still fetching (`concurrent-skip`) is never
+  cached while a sibling is not decoded yet (`concurrent-skip`) is never
   rendered, resolves at its metadata and reports nothing. A loader
   `redirect()` replaces only the route's content and navigates; the layouts
   keep their instance. The error boundary's reset covers the segment's own

@@ -966,7 +966,7 @@ report, as the partial lane's commit does); `refetchRoute` hands it back as
 the action's `revalidationError`. That covers the refetch after several
 actions (`consolidation-needed`), after a navigation during the action that
 kept the history entry, and after an HMR update. An answer cached while a
-sibling is still fetching (`concurrent-skip`, `:831`) is never rendered and
+sibling is not decoded yet (`concurrent-skip`, `:831`) is never rendered and
 reports nothing: it resolves when its metadata lands, as before, and the
 sibling's refetch reruns those loaders and reports to the action that ran
 it. Waiting for loader chunks of a response it never renders would hold the
