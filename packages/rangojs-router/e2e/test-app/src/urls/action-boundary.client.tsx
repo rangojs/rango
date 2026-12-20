@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useAction, useLoader, useNavigation } from "@rangojs/router/client";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import {
+  ErrorBoundary,
+  useAction,
+  useLoader,
+  useNavigation,
+} from "@rangojs/router/client";
 import {
   ActionBoundaryCartLoader,
   ActionBoundaryNoteLoader,
@@ -90,6 +95,63 @@ export function ActionBoundaryControls() {
         Reject
       </button>
     </div>
+  );
+}
+
+/**
+ * Actions the test loses on the network (action-lost-scenario.ts), one button
+ * per way to call one, beside a typed draft.
+ */
+export function ActionLostControls() {
+  const [draft, setDraft] = useState("");
+  const [message, setMessage] = useState("");
+  async function save() {
+    try {
+      await addToActionBoundaryCart();
+    } catch {
+      setMessage("not confirmed");
+    }
+  }
+  return (
+    <div data-testid="ab-lost">
+      <input
+        data-testid="ab-lost-draft"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button data-testid="ab-lost-caught" onClick={() => void save()}>
+        Caught
+      </button>
+      <p data-testid="ab-lost-message">{message}</p>
+      <button
+        data-testid="ab-lost-void"
+        onClick={() => void addToActionBoundaryCart()}
+      >
+        Not handled
+      </button>
+      <button
+        data-testid="ab-lost-transition"
+        onClick={() =>
+          startTransition(async () => {
+            await addToActionBoundaryCart();
+          })
+        }
+      >
+        Not handled, in a transition
+      </button>
+      <ErrorBoundary fallback={<p data-testid="ab-lost-form-failed">failed</p>}>
+        <ActionLostForm />
+      </ErrorBoundary>
+    </div>
+  );
+}
+
+function ActionLostForm() {
+  const [, save] = useActionState(addToActionBoundaryCart, 0);
+  return (
+    <form action={save}>
+      <button data-testid="ab-lost-form">Form</button>
+    </form>
   );
 }
 

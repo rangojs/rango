@@ -789,6 +789,76 @@ branch on `name` or `code`, not on the message. The server console prints the
 original once, message and stack, JS or no-JS, boundary or not:
 `[RSC] Action error (<action id>) <path>:`.
 
+### A lost connection
+
+When the request or its answer is lost on the network, the call rejects with
+an error whose `name` is `"NetworkError"`. Catch it and the page stays as it
+is: the typed text, an open intercept, everything.
+
+```tsx
+"use client";
+
+import { useState } from "react";
+import { saveComment } from "../actions/comments";
+
+export function CommentBox() {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+
+  async function save() {
+    setError("");
+    try {
+      await saveComment(text);
+      setText("");
+    } catch {
+      setError(
+        "Could not confirm the comment was saved. Check your connection.",
+      );
+    }
+  }
+
+  return (
+    <>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} />
+      <button onClick={save}>Save</button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+```
+
+What shows depends on how the action was called:
+
+| The call                                                                  | What shows                                                                   |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `try { await action() } catch {}`, `action().catch(...)`                  | The page, with whatever your `catch` renders                                 |
+| `<form action>`, `useActionState`, `useTransition`                        | The nearest `<ErrorBoundary>` (`@rangojs/router/client`) above the component |
+| No handler: `void action()`, `await` with no `catch`, `.then()` alone     | The router's full-page Connection Error screen                               |
+| `startTransition` imported from `react`, when its callback does not catch | The router's full-page Connection Error screen                               |
+
+With no `<ErrorBoundary>` above, the second row ends in the full-page screen
+too, whatever page the user is on by then: put one around a form in a layout
+that stays on screen (a header cart, a newsletter box). A route's `errorBoundary()` is rendered by the server, which this request
+never reached or never answered, so it does not catch a lost connection.
+
+- `useAction(action).error` holds the error in every row, but reading it does
+  not handle it: the call itself needs the `catch`.
+- Attach the `catch` as you make the call. A `catch` added later (after
+  another `await`) runs after the full-page screen was drawn.
+- A `catch` that passes the error to `window.reportError()` makes it unhandled
+  again, so the screen is drawn. Send it to your error reporter directly.
+- A `catch` that throws a new error in its place takes the error over: the
+  router no longer knows it, and draws nothing.
+- When nobody handled the error and the user has moved to another URL
+  meanwhile, a filter or a tab in the same page's URL included, the router
+  draws nothing. Catch the error if the user must hear of it.
+
+A lost connection does not say whether the action ran: the request may never
+have left, or the server may have saved and its answer been lost. For a write
+that must not happen twice (an order, a payment), create a key in the browser,
+send the same key on every retry, and have the action ignore a key it has
+already handled.
+
 ### Not found from an action
 
 `notFound()` inside an action is handled like any other thrown error: it
@@ -1053,7 +1123,7 @@ function AddButton({ productId }: { productId: string }) {
   return (
     <>
       <button
-        onClick={() => addToCart(productId)}
+        onClick={() => addToCart(productId).catch(() => {})}
         disabled={state === "loading"}
       >
         {state === "loading" ? "Adding…" : "Add"}
@@ -1065,7 +1135,8 @@ function AddButton({ productId }: { productId: string }) {
 ```
 
 `error` is typed `unknown` (whatever the action threw), so narrow it before
-reading `.message`.
+reading `.message`. Reading it does not handle a lost connection: call the
+action with a `catch` to keep the page (see "A lost connection").
 
 `useActionState` and `useAction` are complementary — use `useActionState`
 for `<form action={...}>` flows, `useAction` for imperative button clicks
