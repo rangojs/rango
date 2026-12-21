@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.4 (2026-12-21)
 
-### Fixed: an action lost on the network keeps the page when your code catches the error
+### Fixed: an action lost on the network keeps the page when your code catches the error ([#1476](https://github.com/rangojs/rango/pull/1476))
 
 **Before.** When a server action's request or its answer was lost on the
 network, the router replaced the whole page with its Connection Error screen,
@@ -27,7 +27,7 @@ reads the error only from `useAction()` still gets that screen: add a `catch`
 to the call. A form in a layout that stays on screen across pages needs an
 `<ErrorBoundary>` of its own: with none, its error takes the whole page.
 
-### Fixed: an action's update shows when the action it overlapped with fails
+### Fixed: an action's update shows when the action it overlapped with fails ([#1476](https://github.com/rangojs/rango/pull/1476))
 
 **Before.** Two actions overlapped on one page. The first saved and left its
 redraw to the second. When the second was lost on the network, or its answer
