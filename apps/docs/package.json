@@ -6,14 +6,14 @@
   "scripts": {
     "build": "node scripts/gen-content.mjs && vite build",
     "content:gen": "node scripts/gen-content.mjs",
-    "deploy": "wrangler deploy",
+    "deploy": "pnpm run build && cf deploy --prebuilt",
     "dev": "node scripts/gen-content.mjs && vite dev",
     "preview": "vite preview",
     "start": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20260708.1",
     "@fontsource-variable/geist": "^5.2.9",
     "@fontsource-variable/geist-mono": "^5.2.8",
@@ -34,6 +34,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitejs/plugin-rsc": "catalog:",
+    "cf": "^1.4.0",
     "class-variance-authority": "0.7.1",
     "cmdk": "1.1.1",
     "cn": "^0.2.6",
@@ -62,7 +63,6 @@
     "use-stick-to-bottom": "1.1.6",
     "vaul": "1.1.2",
     "vite": "catalog:",
-    "wrangler": "^4.110.0",
     "zod": "4.6.6"
   }
 }

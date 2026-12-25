@@ -802,7 +802,8 @@ cache health without affecting users.
 ### Validating cache behavior with `debug`
 
 Pass `debug` to emit one structured event per L1 read — use it to confirm on a
-real deployment (via `wrangler tail`) that the store behaves as expected before
+real deployment (via
+`cf observability tail --worker <name>`) that the store behaves as expected before
 relying on it. It is intended for validation, not steady-state production.
 
 ```typescript

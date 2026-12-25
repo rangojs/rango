@@ -3236,7 +3236,7 @@ export const pageMeta: PageMeta[] = [
     "url": "/docs/rango/tutorial/live-data-with-loaders"
   },
   {
-    "description": "Install the toolchain, wire Vite and Wrangler, and render Brew's first route from a Cloudflare Worker.",
+    "description": "Install the toolchain, wire Vite and the Worker, and render Brew's first route from a Cloudflare Worker.",
     "filePath": "/content/docs/rango/tutorial/project-setup.mdx",
     "slug": "rango/tutorial/project-setup",
     "title": "1. Project Setup",
@@ -3258,8 +3258,8 @@ export const pageMeta: PageMeta[] = [
       },
       {
         "depth": 2,
-        "id": "wrangler-configuration",
-        "text": "Wrangler configuration"
+        "id": "worker-configuration",
+        "text": "Worker configuration"
       },
       {
         "depth": 2,

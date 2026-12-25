@@ -38,6 +38,8 @@ export interface BuildEnvResult {
  *
  * - `false` (default): no build-time env, `ctx.env` throws.
  * - `"auto"`: calls `wrangler.getPlatformProxy()` (cloudflare preset only).
+ *   It reads Wrangler files, not cloudflare.config.ts: next to one, keep a
+ *   Wrangler file with the same bindings, or use a factory.
  * - Object: used directly as `ctx.env` during build.
  * - Factory: called once at startup, must return `{ env, dispose? }`.
  */
@@ -325,7 +327,8 @@ export interface RangoCloudflareOptions extends RangoBaseOptions {
    * time via `ctx.env`. Shared across all prerender invocations for the build.
    *
    * `"auto"` resolves the Cloudflare platform proxy via wrangler
-   * `getPlatformProxy()`.
+   * `getPlatformProxy()`, which needs a Wrangler file. It throws when the
+   * Vite root has a cloudflare.config.ts and no Wrangler file beside it.
    *
    * @default false
    */

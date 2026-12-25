@@ -271,10 +271,10 @@ The last row is a handler that returns fine while an async server component in i
 
 ## Build output
 
-The build logs per-URL timings (`OK`/`PASS`/`SKIP`/`FAIL`) and writes Flight payloads as content-hashed modules behind a lazy manifest in the RSC server bundle. They are not public `.rsc` files:
+The build logs per-URL timings (`OK`/`PASS`/`SKIP`/`FAIL`) and writes Flight payloads as content-hashed modules behind a lazy manifest in the RSC server bundle. They are not public `.rsc` files. The bundle is in `dist/rsc/`, or in `.cloudflare/output/v1/workers/default/bundle/` with `@cloudflare/vite-plugin` 2:
 
 ```
-dist/rsc/
+<server bundle>/
   __prerender-manifest.js
   assets/
     __pr-<content-hash>.js

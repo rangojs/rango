@@ -74,35 +74,35 @@ Assert the full CORS set on a real non-preflight response as well as the route's
 
 ## Deploy the built Worker
 
-`vite build` writes client assets to `dist/client` and a deployable Worker
-configuration under the RSC environment output, normally
-`dist/rsc/wrangler.json`. That generated config points at the bundled Worker and
-sets the client asset directory correctly.
+`vite build` writes everything a deploy needs under
+`.cloudflare/output/v1/workers/default`: the Worker in `bundle/`, the client
+assets in `assets/`, and the Worker's settings from `cloudflare.config.ts`.
 
 ```bash
-pnpm exec vite build
-pnpm exec wrangler deploy -c dist/rsc/wrangler.json
+pnpm exec cf deploy            # runs vite build (not your build script), then uploads its output
+pnpm exec cf deploy --prebuilt # uploads the output of the last build
+pnpm exec cf deploy --dry-run  # builds and checks, uploads nothing
 ```
 
-`vite build` also writes a `.wrangler/deploy/config.json` redirect, so a plain
-`wrangler deploy` run after the build picks up the same generated config. Never
-deploy the source `main` (for example `wrangler deploy -c wrangler.json`, or a
-deploy with no fresh build): Wrangler's bundler cannot reconstruct Rango's Vite
-virtual modules. If the RSC environment has a custom name, use its matching
-`dist/<name>/wrangler.json` path.
+With `@cloudflare/vite-plugin` 1 the output is in `dist/`, and you deploy the
+config the build generates: `wrangler deploy -c dist/rsc/wrangler.json`, or a
+plain `wrangler deploy` right after the build. Never deploy the source `main`:
+Wrangler's bundler cannot reconstruct Rango's Vite virtual modules.
 
 Before deployment:
 
 - replace placeholder D1/KV IDs;
 - apply remote D1 migrations;
-- provision each production secret with `wrangler secret put`;
+- declare each secret in `cloudflare.config.ts` and set its production value with
+  `cf workers secrets update`;
 - run the preview parity suite against a fresh build;
-- confirm no server-only secret appears in `dist/client`;
+- confirm no server-only secret appears in the client assets
+  (`.cloudflare/output/v1/workers/default/assets`);
 - smoke-test streaming and redirects on the deployed edge.
 
 ## Debug a dev-preview difference
 
-1. Build immediately before preview; stale `dist` output invalidates the test.
+1. Build immediately before preview; stale build output invalidates the test.
 2. Compare the actual `.dev.vars`/bindings visible in each mode.
 3. Send `Accept: text/html` or no `Accept` for a document request; send
    `Accept: text/x-component` only when testing Flight.

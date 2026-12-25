@@ -5,6 +5,7 @@ import { stripVTControlCharacters, styleText } from "node:util";
 import test from "@playwright/test";
 import {
   assertFixtureModeMatchesProject,
+  cloudflareOutput,
   consoleGuardMode,
   installConsoleGuard,
   ServerGuard,
@@ -217,7 +218,7 @@ export function useFixture(options: {
         baseURL = sharedURL;
       } else {
         const hasBuildDep = testInfo.project.dependencies.includes("build");
-        const distExists = fs.existsSync(path.join(cwd, "dist"));
+        const distExists = fs.existsSync(cloudflareOutput(cwd).root);
         if (!process.env.TEST_SKIP_BUILD && !hasBuildDep && !distExists) {
           const buildProc = start({
             command: options.buildCommand ?? `pnpm build`,

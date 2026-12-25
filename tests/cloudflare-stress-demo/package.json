@@ -7,7 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "wrangler deploy",
+    "deploy": "cf deploy",
     "typecheck": "tsc --noEmit && tsc -p bench --noEmit",
     "test:e2e": "playwright test",
     "bench": "npx tsx bench/run.ts",
@@ -21,7 +21,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20260708.1",
     "@playwright/test": "^1.62.0",
     "@shared/e2e": "workspace:*",
@@ -31,9 +31,9 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "autocannon": "^8.0.0",
+    "cf": "^1.4.0",
     "tinyexec": "^0.3.2",
     "typescript": "^5.7.0",
-    "vite": "catalog:",
-    "wrangler": "^4.110.0"
+    "vite": "catalog:"
   }
 }

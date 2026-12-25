@@ -23,6 +23,8 @@ const WRANGLER_CONFIG_NAMES: readonly string[] = [
   "wrangler.toml",
 ];
 
+const CLOUDFLARE_CONFIG_NAME = "cloudflare.config.ts";
+
 /**
  * getPlatformProxy() looks for the wrangler config from process.cwd() and
  * resolves its default persist path against cwd, so building from another
@@ -31,20 +33,39 @@ const WRANGLER_CONFIG_NAMES: readonly string[] = [
  * the Vite root, where @cloudflare/vite-plugin reads it in dev and preview
  * (its getPersistenceRoot), also when the config sits above the root. No
  * config found: no options, wrangler's own lookup.
+ *
+ * cloudflare.config.ts in the Vite root means @cloudflare/vite-plugin 2, which
+ * keeps its state in .cloudflare. getPlatformProxy() cannot read that file: on
+ * its own it resolves to an empty env without an error, and Prerender/Static
+ * handlers would store pages rendered without their bindings. So a Wrangler
+ * file must sit next to it; one further up is another project's.
  */
 function wranglerProxyOptions(
   root: string,
 ): Record<string, unknown> | undefined {
   const viteRoot = resolve(root);
+  const usesCloudflareConfig = existsSync(
+    join(viteRoot, CLOUDFLARE_CONFIG_NAME),
+  );
+  const stateDir = usesCloudflareConfig ? ".cloudflare" : ".wrangler";
   for (let dir = viteRoot; ; dir = dirname(dir)) {
     for (const name of WRANGLER_CONFIG_NAMES) {
       const configPath = join(dir, name);
       if (existsSync(configPath)) {
         return {
           configPath,
-          persist: { path: join(viteRoot, ".wrangler", "state", "v3") },
+          persist: { path: join(viteRoot, stateDir, "state", "v3") },
         };
       }
+    }
+    if (usesCloudflareConfig) {
+      throw new Error(
+        `[rango] buildEnv: "auto" cannot read ${CLOUDFLARE_CONFIG_NAME}: it ` +
+          "takes the bindings from wrangler's getPlatformProxy(), which reads " +
+          `only ${WRANGLER_CONFIG_NAMES.join(", ")}. Keep a Wrangler file with ` +
+          `the same bindings next to ${CLOUDFLARE_CONFIG_NAME}, or pass ` +
+          "buildEnv a factory that returns { env, dispose }.",
+      );
     }
     if (dirname(dir) === dir) return undefined;
   }
@@ -67,6 +88,8 @@ export async function resolveBuildEnv(
           "Use a factory function or plain object for other presets.",
       );
     }
+    // Outside the try: its catch blames a missing wrangler package.
+    const proxyOptions = wranglerProxyOptions(factoryCtx.root);
     try {
       // Resolve wrangler from the user's project root (not the router package)
       const userRequire = createRequire(
@@ -78,11 +101,17 @@ export async function resolveBuildEnv(
       )) as {
         getPlatformProxy: (opts?: any) => Promise<any>;
       };
-      const proxy = await getPlatformProxy(
-        wranglerProxyOptions(factoryCtx.root),
-      );
+      const proxy = await getPlatformProxy(proxyOptions);
+      const env = proxy.env as Record<string, unknown>;
+      if (!proxyOptions && Object.keys(env).length === 0) {
+        console.warn(
+          '[rango] buildEnv: "auto" found no Wrangler file, so ctx.env has no ' +
+            "bindings during the build. Add one to the Vite root, or pass " +
+            "buildEnv a factory that returns { env, dispose }.",
+        );
+      }
       return {
-        env: proxy.env as Record<string, unknown>,
+        env,
         dispose: proxy.dispose,
       };
     } catch (err: any) {

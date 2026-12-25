@@ -7,9 +7,11 @@
 // Usage:
 //   1. Build an app twice (the app config honors RANGO_BENCH_CHUNKS):
 //        RANGO_BENCH_CHUNKS=off pnpm --filter <app> build   # baseline: one app chunk
-//        cp -r <app>/dist/client/assets /tmp/bench-off
+//        cp -r <app>/<client output>/assets /tmp/bench-off
 //        RANGO_BENCH_CHUNKS=on  pnpm --filter <app> build   # default: per-route split
-//        cp -r <app>/dist/client/assets /tmp/bench-on
+//        cp -r <app>/<client output>/assets /tmp/bench-on
+//      <client output> is .cloudflare/output/v1/workers/default/assets for a
+//      Cloudflare app, dist/client for a Node app.
 //   2. Compare:
 //        node tools/bench-client-chunks.mjs /tmp/bench-off /tmp/bench-on
 //
@@ -35,10 +37,11 @@ import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 
 function resolveAssetsDir(input) {
-  // Accept either a dist/client/assets dir directly, or an app root.
+  // Accept either the assets dir directly, or an app root.
   const candidates = [
     input,
     join(input, "dist", "client", "assets"),
+    join(input, ".cloudflare/output/v1/workers/default/assets/assets"),
     join(input, "client", "assets"),
   ];
   for (const c of candidates) {

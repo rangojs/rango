@@ -413,10 +413,12 @@ workerd). This applies to both the Node and the Cloudflare presets.
 ## Storage Layout
 
 Pre-rendered Flight payloads are stored as content-hashed modules behind a lazy
-manifest in the RSC server bundle. They are not public `.rsc` files:
+manifest in the RSC server bundle. They are not public `.rsc` files. The bundle is in
+`dist/rsc/`, or in `.cloudflare/output/v1/workers/default/bundle/` with
+`@cloudflare/vite-plugin` 2:
 
 ```
-dist/rsc/
+<server bundle>/
   __prerender-manifest.js
   assets/
     __pr-<content-hash>.js

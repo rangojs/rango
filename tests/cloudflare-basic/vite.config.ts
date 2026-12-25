@@ -111,7 +111,7 @@ function rscReloadProbe(): Plugin | false {
 export default defineConfig(({ isPreview }) => ({
   cacheDir: process.env.RANGO_E2E_VITE_CACHE_DIR ?? "node_modules/.vite",
   // Inline the render-timeout e2e flag at build/transform time. The worker runs
-  // in workerd, whose `process.env` is populated from wrangler vars/bindings —
+  // in workerd, whose `process.env` is populated from the Worker's vars/bindings —
   // NOT the host process — so a runtime `process.env.RANGO_E2E_RENDER_TIMEOUT`
   // read inside src/router.tsx would always be undefined. This define replaces
   // it with the Node-side value when vite dev/build runs (the e2e webServer sets
@@ -166,14 +166,13 @@ export default defineConfig(({ isPreview }) => ({
       ...(headScripts ? { headScripts } : {}),
     }),
     cloudflare({
-      configPath: "./wrangler.json",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
       inspectorPort: false,
       // The e2e dev and preview servers run side by side locally. Sharing one
       // KV state let a dev test's updateTag() marker evict the production
       // build-time shell of the same tag (ppr-shell.test.ts, the evict test).
       persistState: {
-        path: isPreview ? ".wrangler/state-preview" : ".wrangler/state",
+        path: isPreview ? ".cloudflare/state-preview" : ".cloudflare/state",
       },
     }),
     ...analyze(),

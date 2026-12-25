@@ -1,4 +1,5 @@
 .wrangler
+.cloudflare
 .vercel
 .env*.local
 .source

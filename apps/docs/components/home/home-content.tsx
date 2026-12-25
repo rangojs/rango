@@ -80,7 +80,7 @@ const TEMPLATES = [
   {
     command: "pnpm create rango my-app --template cloudflare",
     detail:
-      "The cloudflare preset with @cloudflare/vite-plugin. Deploys with wrangler.",
+      "The cloudflare preset with @cloudflare/vite-plugin. Deploys with cf.",
     name: "Cloudflare Workers",
   },
   {

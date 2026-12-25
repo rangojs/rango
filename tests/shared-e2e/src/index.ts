@@ -20,6 +20,8 @@ export type {
   ExistingServerKind,
 } from "./assert-existing-server.js";
 export { acquireE2eSlot } from "./e2e-slot.js";
+export { cloudflareOutput } from "./cloudflare-output.js";
+export type { CloudflareOutput } from "./cloudflare-output.js";
 export { assertFixtureModeMatchesProject } from "./fixture-mode.js";
 export { ServerGuard } from "./server-guard.js";
 export type { GuardedServer } from "./server-guard.js";

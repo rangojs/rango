@@ -448,6 +448,10 @@ function shorten(p) {
 
 function buildApp(appDir) {
   rmSync(resolve(appDir, "dist"), { recursive: true, force: true });
+  rmSync(resolve(appDir, ".cloudflare/output"), {
+    recursive: true,
+    force: true,
+  });
   rmSync(resolve(appDir, "bundle-stats"), { recursive: true, force: true });
   // Direct binary when available; the pnpm wrapper can fail locally
   // (verifyDepsBeforeRun) — see AGENTS.md environment gotchas.
@@ -500,7 +504,10 @@ function checkLeaks(app, rows, failures) {
 }
 
 function checkRouterRatchet(app, appDir, failures) {
-  const assetsDir = resolve(appDir, "dist/client/assets");
+  const assetsDir = resolve(
+    appDir,
+    ".cloudflare/output/v1/workers/default/assets/assets",
+  );
   const chunk = existsSync(assetsDir)
     ? readdirSync(assetsDir).find((f) => /^router-.*\.js$/.test(f))
     : undefined;

@@ -21,7 +21,7 @@ npx tsx bench/run.ts --mode=dev                 # smoke test only, NOT a benchma
 
 # Deployed edge: the full harness against the live worker. Run it RIGHT
 # AFTER deploy — the first-hit pass only sees cold isolates once.
-npx wrangler deploy && npx tsx bench/run.ts \
+npx cf deploy && npx tsx bench/run.ts \
   --url https://cloudflare-stress-demo.example.workers.dev --runs 3 --duration 3
 
 # Manual spot check
@@ -29,7 +29,7 @@ curl -w "TTFB: %{time_starttransfer}s\n" -so /dev/null \
   https://cloudflare-stress-demo.example.workers.dev/api/bench/first
 
 # Watch worker logs
-pnpm wrangler tail --format json
+pnpm cf observability tail --worker cloudflare-stress-demo
 ```
 
 ## Reproducing a full measurement (runbook)
@@ -49,7 +49,7 @@ npx tsx bench/run.ts                       # defaults: 5 runs x 5s, 5 cold resta
 
 # 2. Edge run — deploy FIRST, bench IMMEDIATELY (first-hit pass needs cold
 #    isolates; once touched they stay warm until the next deploy):
-npx wrangler deploy
+npx cf deploy
 npx tsx bench/run.ts --url https://cloudflare-stress-demo.example.workers.dev \
   --runs 3 --duration 3
 # -> bench/results/bench-<date>-<commit>-edge.{json,md}
@@ -98,8 +98,10 @@ The harness (`bench/run.ts`) enforces these; keep them when measuring by hand:
 5. **Honest percentiles and labels.** autocannon reports p97_5 (not p95) and
    the harness keeps that name. Memory is toolchain process-group RSS with a
    workerd-only breakdown — it is not isolate heap.
-6. **Local numbers are comparative only.** `wrangler dev` is workerd on
-   loopback with the load generator sharing the host. Direction and large
+6. **Local numbers are comparative only.** The harness serves the build with
+   `vite preview`: workerd behind Vite's HTTP server, on loopback, with the
+   load generator sharing the host. Results up to 0.38.3 were taken with
+   `wrangler dev` and do not compare with later ones. Direction and large
    ratios transfer; absolute latency does not. Dev mode (`--mode=dev`)
    measures Vite's dev pipeline and is a smoke test, not a benchmark.
 7. **MATCH_DEBUG stays off** during benchmarks (default). The debug path adds
@@ -275,7 +277,7 @@ Code changes with snippets.
 How did you test? Commands used:
 
 - curl commands
-- wrangler tail logs
+- cf observability tail logs
 - TTFB measurements
 - DevTools observations
 
@@ -307,7 +309,7 @@ Reproducible commands to verify results.
 npx tsx bench/run.ts
 
 # Deployed-edge spot check (absolute numbers; run >=10 samples, note cold vs warm)
-pnpm build && pnpm wrangler deploy
+pnpm cf deploy
 for i in {1..10}; do
   curl -w "TTFB: %{time_starttransfer}s\n" -so /dev/null \
     https://cloudflare-stress-demo.example.workers.dev/api/bench/first
@@ -343,9 +345,8 @@ Match statistics are gated behind the `MATCH_DEBUG` worker binding (see
 debug work on the request path:
 
 ```bash
-# local
-wrangler dev --var MATCH_DEBUG:1
-# deployed: add {"vars": {"MATCH_DEBUG": "1"}} to wrangler.json before deploy
+# add MATCH_DEBUG: bindings.text("1") to worker.env in cloudflare.config.ts,
+# then rebuild (local) or deploy
 ```
 
 Remember: named routes are trie hits and report zeros; only trie-miss

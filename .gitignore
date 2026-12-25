@@ -2,6 +2,7 @@ node_modules
 dist
 .turbo
 .wrangler
+.cloudflare
 playwright-report
 test-results
 bundle-stats
