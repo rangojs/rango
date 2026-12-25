@@ -23,8 +23,8 @@ pnpm add -D vite @cloudflare/vite-plugin @cloudflare/workers-types cf typescript
 # optional: @vitejs/plugin-react (e.g. for the React Compiler, see /react-compiler)
 ```
 
-Rango needs Node 24+ for the Vite toolchain, and `cf` (Cloudflare's CLI) needs
-24.22 or newer within Node 24. Keep plugin order stable:
+`cf` is Cloudflare's CLI. Rango needs Node 24+ for the Vite toolchain. Keep
+plugin order stable:
 `react()` first when you use it, then `rango()`, then `cloudflare()`.
 
 ```typescript

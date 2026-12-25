@@ -18,14 +18,14 @@
     "react-dom": "experimental"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20260708.1",
     "@playwright/test": "^1.62.0",
     "@shared/e2e": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "cf": "^1.1.0",
+    "cf": "^1.4.0",
     "tinyexec": "^0.3.2",
     "typescript": "^5.7.0",
     "vite": "catalog:"
