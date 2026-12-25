@@ -95,6 +95,8 @@ export { runPrefetchStoredTests } from "./prefetch-stored-scenario.js";
 export type { PrefetchStoredScenarioOptions } from "./prefetch-stored-scenario.js";
 export { runActionBoundaryTests } from "./action-boundary-scenario.js";
 export type { ActionBoundaryScenarioOptions } from "./action-boundary-scenario.js";
+export { runActionLostTests } from "./action-lost-scenario.js";
+export type { ActionLostScenarioOptions } from "./action-lost-scenario.js";
 export { runInterceptBoundaryTests } from "./intercept-boundary-scenario.js";
 export type { InterceptBoundaryScenarioOptions } from "./intercept-boundary-scenario.js";
 export { runRefreshLocationStateTests } from "./refresh-location-state-scenario.js";

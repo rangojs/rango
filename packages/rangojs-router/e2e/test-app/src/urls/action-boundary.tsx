@@ -10,6 +10,7 @@ import {
   ActionBoundaryBar,
   ActionBoundaryControls,
   ActionBoundarySlowControls,
+  ActionLostControls,
 } from "./action-boundary.client.js";
 
 // An action that throws on a route with its own errorBoundary(), under a
@@ -65,6 +66,7 @@ export const actionBoundaryPatterns = urls(
         () => (
           <div data-testid="ab-page">
             <ActionBoundaryControls />
+            <ActionLostControls />
           </div>
         ),
         { name: "page" },

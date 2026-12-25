@@ -21,8 +21,22 @@ function createMockStore() {
   };
 }
 
+/** The window's listeners, as stubWindow() records them, by event type. */
+let listeners: Map<string, Array<(event: any) => void>>;
+
+/** The window reports an error nobody handled. */
+function report(type: "unhandledrejection" | "error", error: unknown): void {
+  for (const listener of listeners.get(type) ?? []) {
+    listener(type === "error" ? { error } : { reason: error });
+  }
+}
+
 function stubWindow() {
+  listeners = new Map();
   vi.stubGlobal("window", {
+    addEventListener(type: string, listener: (event: any) => void) {
+      listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+    },
     location: {
       href: "http://localhost/",
       pathname: "/",
@@ -357,26 +371,29 @@ describe("server-action-bridge revalidation render failure", () => {
   });
 });
 
-describe("server-action-bridge network error", () => {
-  // The network error tree replaces the whole page (emitErrorToBoundary), the
-  // page under an open intercept included: useInterceptSource reads null with
-  // it, as for a failed navigation.
-  it("an action from an open intercept whose response fails on the network reports no page under an intercept with its error tree", async () => {
+describe("server-action-bridge lost action", () => {
+  // The root error tree replaces the whole page (emitErrorToBoundary), the
+  // page under an open intercept included, so it is drawn only for an error
+  // nobody handled: useInterceptSource reads null with it, as for a failed
+  // navigation, and keeps the source without it.
+  const INTERCEPT = "http://localhost/shop/product/abc";
+
+  function setup() {
     stubWindow();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(null, { status: 200 })),
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
     );
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const INTERCEPT = "http://localhost/shop/product/abc";
     const eventController = createEventController({
       initialLocation: new URL(INTERCEPT),
     });
     // The intercept at INTERCEPT is open over /shop.
     eventController.setLocation(new URL(INTERCEPT), "/shop");
-    let sourceAtHandover: string | null | undefined;
+    const sources: Array<string | null> = [];
     const onUpdate = vi.fn((_update: unknown) => {
-      sourceAtHandover = eventController.getInterceptSource();
+      sources.push(eventController.getInterceptSource());
     });
     const setServerCallback = vi.fn();
     createServerActionBridge({
@@ -386,26 +403,79 @@ describe("server-action-bridge network error", () => {
       deps: {
         createTemporaryReferenceSet: vi.fn(() => ({})),
         encodeReply: vi.fn(async () => ""),
-        createFromFetch: vi.fn(async () => {
-          throw new TypeError("Failed to fetch");
-        }),
+        createFromFetch: vi.fn((response: Promise<Response>) => response),
         setServerCallback,
       } as any,
       onUpdate,
       renderSegments: vi.fn(async () => "tree"),
     }).register();
+    /** Sends an action that is lost; the error its caller caught. */
+    const lose = async (): Promise<Error> => {
+      const error = await setServerCallback.mock.calls[0]![0](
+        "hash#save",
+        [],
+      ).catch((thrown: unknown) => thrown);
+      expect(error).toMatchObject({
+        name: "NetworkError",
+        message: expect.stringContaining("Unable to connect"),
+      });
+      return error;
+    };
+    return { eventController, onUpdate, sources, lose };
+  }
 
-    await expect(
-      setServerCallback.mock.calls[0]![0]("hash#save", []),
-    ).rejects.toThrow(/Unable to connect/);
+  it("keeps the page and its open intercept when the caller handles the error, and useAction() records it", async () => {
+    const t = setup();
+    const error = await t.lose();
 
-    expect(onUpdate).toHaveBeenCalledOnce();
-    expect(onUpdate.mock.calls[0]![0]).toMatchObject({
-      metadata: { isError: true },
+    // Another error nobody handled is not the action's.
+    report("unhandledrejection", new Error("elsewhere"));
+    report("unhandledrejection", undefined);
+    expect(t.onUpdate).not.toHaveBeenCalled();
+    expect(t.eventController.getInterceptSource()).toBe("/shop");
+    expect(t.eventController.getLocation().href).toBe(INTERCEPT);
+    expect(t.eventController.getActionState("save").error).toBe(error);
+  });
+
+  for (const type of ["unhandledrejection", "error"] as const) {
+    it(`draws the root error screen once when the window reports its error (${type}), with no page under an intercept`, async () => {
+      const t = setup();
+      const error = await t.lose();
+
+      report(type, error);
+      report(type, error);
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+      expect(t.onUpdate.mock.calls[0]![0]).toMatchObject({
+        metadata: { isError: true },
+      });
+      expect(t.sources).toEqual([null]);
+      expect(t.eventController.getInterceptSource()).toBeNull();
+      expect(t.eventController.getLocation().href).toBe(INTERCEPT);
     });
-    expect(sourceAtHandover).toBeNull();
-    expect(eventController.getInterceptSource()).toBeNull();
-    expect(eventController.getLocation().href).toBe(INTERCEPT);
+  }
+
+  it("draws each of two lost actions' screens for its own error, on one pair of listeners", async () => {
+    const t = setup();
+    const handled = await t.lose();
+    const unhandled = await t.lose();
+    expect(handled).not.toBe(unhandled);
+    expect([...listeners].map(([type, all]) => [type, all.length])).toEqual([
+      ["unhandledrejection", 1],
+      ["error", 1],
+    ]);
+
+    report("unhandledrejection", unhandled);
+    expect(t.onUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("draws nothing over a page the user moved to", async () => {
+    const t = setup();
+    const error = await t.lose();
+    window.history.state.key = "k2";
+
+    report("unhandledrejection", error);
+    expect(t.onUpdate).not.toHaveBeenCalled();
+    expect(t.eventController.getInterceptSource()).toBe("/shop");
   });
 });
 
@@ -1458,6 +1528,8 @@ describe("server-action-bridge follow-up", () => {
       decoded?: Promise<void>,
       body?: ReadableStream<Uint8Array>,
     ): void;
+    /** The action is lost on the network: its fetch rejects. */
+    lose(): void;
   }
 
   /**
@@ -1508,9 +1580,10 @@ describe("server-action-bridge follow-up", () => {
       "fetch",
       vi.fn(
         () =>
-          new Promise<Response>((resolve) => {
+          new Promise<Response>((resolve, reject) => {
             const index = String(sent.length);
             sent.push({
+              lose: () => reject(new TypeError("Failed to fetch")),
               respond(payload, headers = {}, decoded, body) {
                 answered.set(index, { payload, decoded });
                 resolve(
@@ -1579,6 +1652,11 @@ describe("server-action-bridge follow-up", () => {
     ) => {
       while (!sent[index]) await flush();
       sent[index]!.respond(payload, headers, decoded, body);
+    };
+    /** Action request `index`, once it is out, is lost. */
+    const lose = async (index: number) => {
+      while (!sent[index]) await flush();
+      sent[index]!.lose();
     };
     /**
      * A page is on screen: `pathname` under its own history entry, with a
@@ -1682,6 +1760,7 @@ describe("server-action-bridge follow-up", () => {
     return {
       act,
       respond,
+      lose,
       show,
       shallow,
       onScreen,
@@ -1877,6 +1956,187 @@ describe("server-action-bridge follow-up", () => {
     t.answerRefetch(0);
 
     await expect(second).rejects.toBe(failure);
+  });
+
+  describe("an action that fails after earlier ones of its page skipped their render for it", () => {
+    /** Two actions in flight; the first lands and leaves its render to the second. */
+    async function skipped(headers?: Record<string, string>) {
+      const t = setup();
+      const first = t.act("hash#first");
+      const second = t.act("hash#second");
+      await t.respond(0, saved("one"), headers);
+      await expect(first).resolves.toBe("one");
+      expect(t.onUpdate).not.toHaveBeenCalled();
+      return { ...t, second };
+    }
+
+    it("lost on the network: the page is followed up, once and whole", async () => {
+      const t = await skipped();
+      await t.lose(1);
+      await expect(t.second).rejects.toThrow(/Unable to connect/);
+      await t.flush();
+      expect(t.followUps()).toEqual(["http://localhost/"]);
+
+      t.answerRefetch(0);
+      for (let i = 0; i < 5; i++) await t.flush();
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+      expect(t.onUpdate.mock.calls[0]![0].metadata.isError).toBeFalsy();
+      expect(t.refetches()).toHaveLength(1);
+    });
+
+    it("an answer that cannot be read: the page is followed up", async () => {
+      const t = await skipped();
+      const unreadable = Promise.reject(new Error("Connection closed."));
+      unreadable.catch(() => {});
+      await t.respond(1, saved("two"), {}, unreadable);
+      await expect(t.second).rejects.toThrow("Connection closed.");
+      await t.flush();
+      expect(t.followUps()).toEqual(["http://localhost/"]);
+    });
+
+    it("a third action still in flight consolidates; nothing more is owed", async () => {
+      const t = await skipped();
+      const third = t.act("hash#third");
+      await t.lose(1);
+      await expect(t.second).rejects.toThrow(/Unable to connect/);
+      await t.flush();
+      expect(t.refetches()).toEqual([]);
+
+      await t.respond(2, saved("three"));
+      for (let i = 0; i < 5; i++) await t.flush();
+      t.answerRefetch(0);
+      await expect(third).resolves.toBe("three");
+      for (let i = 0; i < 5; i++) await t.flush();
+      // The consolidation repair, which holds the layout.
+      expect(t.refetches()).toEqual([
+        expect.objectContaining({ segmentIds: ["L0"] }),
+      ]);
+    });
+
+    it("owes nothing once the user left the page", async () => {
+      const t = await skipped();
+      t.navigate("/other").commit();
+      await t.lose(1);
+      await expect(t.second).rejects.toThrow(/Unable to connect/);
+      await t.flush();
+      expect(t.refetches()).toEqual([]);
+    });
+
+    it("owes nothing when the earlier action called keepClientCache()", async () => {
+      const t = await skipped({ "x-rango-keep-cache": "1" });
+      await t.lose(1);
+      await expect(t.second).rejects.toThrow(/Unable to connect/);
+      await t.flush();
+      expect(t.refetches()).toEqual([]);
+    });
+
+    it("a lone lost action owes nothing", async () => {
+      const t = setup();
+      const call = t.act();
+      await t.lose(0);
+      await expect(call).rejects.toThrow(/Unable to connect/);
+      await t.flush();
+      expect(t.refetches()).toEqual([]);
+    });
+
+    it("the root error screen of an error nobody handled ends the follow-up: its answer commits nothing and none runs again", async () => {
+      const t = await skipped();
+      await t.lose(1);
+      const error = await t.second.catch((thrown) => thrown);
+      await t.flush();
+      expect(t.followUps()).toHaveLength(1);
+
+      report("unhandledrejection", error);
+      t.answerRefetch(0);
+      for (let i = 0; i < 5; i++) await t.flush();
+      expect(
+        t.onUpdate.mock.calls.map(([update]) => update.metadata.isError),
+      ).toEqual([true]);
+      expect(t.refetches()).toHaveLength(1);
+      expect(t.eventController.getCurrentNavigation()).toBeNull();
+    });
+  });
+
+  describe("a lost connection, past the action's first bytes and off its page", () => {
+    /** What a browser's body reader rejects with when the stream is cut. */
+    const cut = () => new TypeError("Load failed");
+
+    it("while the page it sent still streams: the call rejects with a NetworkError, and the screen shows only when nobody handles it", async () => {
+      const t = setup();
+      const call = t.act();
+      const reason = cut();
+      t.renderTree.mockImplementationOnce(() => Promise.reject(reason));
+      await t.respond(0, saved());
+      const error = await call.catch((thrown) => thrown);
+      expect(error).toMatchObject({ name: "NetworkError", cause: reason });
+      await t.flush();
+      expect(t.onUpdate).not.toHaveBeenCalled();
+
+      report("unhandledrejection", error);
+      expect(
+        t.onUpdate.mock.calls.map(([update]) => update.metadata.isError),
+      ).toEqual([true]);
+    });
+
+    it("in the repair refetch that stands in for its render: the same, though the action ran", async () => {
+      const t = setup();
+      const first = t.act("hash#first");
+      const second = t.act("hash#second");
+      await t.respond(0, saved("one"));
+      await expect(first).resolves.toBe("one");
+      t.fetchPartial.mockImplementationOnce(() => Promise.reject(cut()));
+      await t.respond(1, saved("two"));
+      const error = await second.catch((thrown) => thrown);
+      expect(t.refetches()).toEqual([
+        expect.objectContaining({ segmentIds: ["L0"] }),
+      ]);
+      expect(error).toMatchObject({ name: "NetworkError" });
+      expect(t.onUpdate).not.toHaveBeenCalled();
+
+      report("unhandledrejection", error);
+      expect(
+        t.onUpdate.mock.calls.map(([update]) => update.metadata.isError),
+      ).toEqual([true]);
+    });
+
+    it("after a filter changed the page's URL: nothing is drawn, as on any page the user moved to", async () => {
+      const t = setup();
+      const call = t.act();
+      t.shallow("?q=tea");
+      await t.lose(0);
+      report("unhandledrejection", await call.catch((thrown) => thrown));
+      expect(t.onUpdate).not.toHaveBeenCalled();
+    });
+
+    it("while a sibling's error boundary took the page: nothing is drawn over the boundary", async () => {
+      const t = setup();
+      const first = t.act("hash#first");
+      let lose!: (reason: unknown) => void;
+      t.renderTree.mockImplementationOnce(
+        () => new Promise((_, reject) => (lose = reject)),
+      );
+      await t.respond(0, saved());
+      for (let i = 0; i < 3; i++) await t.flush();
+      const second = t.act("hash#second");
+      await t.respond(1, boundary(new Error("refused")));
+      await expect(second).rejects.toThrow("refused");
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+
+      lose(cut());
+      report("unhandledrejection", await first.catch((thrown) => thrown));
+      expect(t.onUpdate).toHaveBeenCalledOnce();
+    });
+
+    it("an error that was never the router's connection passes through: an argument that failed before the request", async () => {
+      const t = setup();
+      const reason = new TypeError("Failed to fetch");
+      t.encodeReply.mockImplementationOnce(() => Promise.reject(reason));
+      await expect(t.act()).rejects.toBe(reason);
+      expect(fetch).not.toHaveBeenCalled();
+
+      report("unhandledrejection", reason);
+      expect(t.onUpdate).not.toHaveBeenCalled();
+    });
   });
 
   it("follows up a thrown action whose page the user left", async () => {

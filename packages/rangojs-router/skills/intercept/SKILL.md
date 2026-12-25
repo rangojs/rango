@@ -130,10 +130,13 @@ export function ShopChrome() {
 | The same, answered with the full page (see above)         | the entry's URL       | `null` (full page)     |
 | Back out of the intercept                                 | `"/shop"`             | `null`                 |
 | A reload, `router.refresh()` or a direct visit at its URL | `"/shop/product/abc"` | `null` (full page)     |
-| A failed navigation or fill, or an action network error   | the URL history is on | `null`                 |
+| A failed navigation or fill, or an unhandled lost action  | the URL history is on | `null`                 |
 
 The last row's error boundary replaces the whole page, the page under the
 intercept included. "Fill" is a `prefetch: false` loader's follow-up request.
+A "lost action" is one whose request or answer was lost on the network. When
+the code that called it catches the error, the intercept stays open and
+nothing in the table changes (`/server-actions`, "A lost connection").
 
 It changes with `usePathname()`, in the commit that brings the page it
 describes: a held navigation keeps the value of the page on screen, and the

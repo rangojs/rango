@@ -402,7 +402,20 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // action, the generation moves on every history write, and the pin reads
 // scrollY in the commit that swaps a frame in. By the owner's rule above:
 // 58037B + 256B, rounded up to the next 128B step.
-const ROUTER_CHUNK_GZIP_MAX = 57 * 1024;
+//
+// Raised 57KB -> 57.375KB on 2026-12-13 for an action lost on the network
+// keeping the page when its error is caught, measured on cloudflare-basic
+// from main 6737686 58114B -> 58454B (+340B gzip): router code +119B, and
+// +221B from cloudflare-basic's action-boundary fixture (main's router source
+// with the fixture measures 58335B). The action bridge remembers each lost
+// action's page and draws the root error screen from the window's
+// unhandled-error events (browser/server-action-bridge.ts watchLostAction,
+// onUnhandled), and an action that fails leaves the renders earlier ones
+// skipped to the follow-up (browser/action-coordinator.ts
+// consolidationSegments). None of it can load lazily: the events fire right
+// after the call rejects, when the network is down. By the owner's rule
+// above: 58454B + 256B, rounded up to the next 128B step.
+const ROUTER_CHUNK_GZIP_MAX = 57.375 * 1024;
 const EAGER_MANIFEST_GZIP_MAX = 2 * 1024;
 
 const DEFAULT_APPS = [
