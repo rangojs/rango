@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.39.0 (2026-12-25)
 
-### Added: support for `@cloudflare/vite-plugin` 2 and `cloudflare.config.ts`
+### Added: support for `@cloudflare/vite-plugin` 2 and `cloudflare.config.ts` ([#1479](https://github.com/rangojs/rango/pull/1479))
 
 **Before.** The router accepted only version 1 of the plugin. Version 2 builds
 to `.cloudflare/output` instead of `dist/`, and the router still looked for the
