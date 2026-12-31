@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useEffectEvent } from "react";
 import { NavigationStoreContext } from "./context.js";
 import type { BeforeReloadEvent } from "../types.js";
 
@@ -38,5 +38,8 @@ export function useBeforeReload(
   }
 
   const { store } = ctx;
-  useEffect(() => store.onBeforeReload(callback), [store, callback]);
+  // Registered once per component, with the latest render's callback: one
+  // registered on each render would be added again while the store loops.
+  const onReload = useEffectEvent(callback);
+  useEffect(() => store.onBeforeReload(onReload), [store]);
 }

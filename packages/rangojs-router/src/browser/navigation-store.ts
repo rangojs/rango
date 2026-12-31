@@ -1102,11 +1102,9 @@ export function createNavigationStore(
     },
 
     onBeforeReload(callback: (event: BeforeReloadEvent) => void): () => void {
-      // An entry per call: two components may pass the same function.
-      const entry = (event: BeforeReloadEvent): void => callback(event);
-      beforeReloadCallbacks.add(entry);
+      beforeReloadCallbacks.add(callback);
       return () => {
-        beforeReloadCallbacks.delete(entry);
+        beforeReloadCallbacks.delete(callback);
       };
     },
 
@@ -1118,8 +1116,7 @@ export function createNavigationStore(
         if (reloadsTold !== toldAtSend && (actionLost || !isAction)) return;
         reloadsTold++;
         actionLost ||= isAction;
-        // A copy: a callback that renders at once registers its next closure.
-        for (const callback of [...beforeReloadCallbacks]) {
+        for (const callback of beforeReloadCallbacks) {
           try {
             callback({ url, cause: actionLost ? "action" : cause });
           } catch (error) {

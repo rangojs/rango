@@ -373,8 +373,9 @@ useBeforeReload(({ url, cause }) => {
 It does not run for any other way off the page: a reload or a link the user
 follows, `location.reload()`, a link to a response route or another app, or a
 page handler that answers with a raw `Response`. After an action, that last one
-means the action did run, so "not saved" would be wrong. Use `pagehide` to hear
-of every exit.
+means the action did run, so "not saved" would be wrong. Listen to
+`pagehide` to hear of those too. It also fires on this reload, right after the
+callback, so do not let it overwrite the callback's record.
 
 See `/server-actions` → "The page is older than the server" for a form that
 puts the text back.

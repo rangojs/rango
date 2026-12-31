@@ -872,20 +872,23 @@ reload what happened:
 ```tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBeforeReload } from "@rangojs/router/client";
 import { savePost } from "../actions/posts";
 
 const DRAFT = "draft:new-post";
 
 export function NewPost() {
-  const [title, setTitle] = useState("");
+  const title = useRef<HTMLInputElement>(null);
   const [notSaved, setNotSaved] = useState(false);
 
   useBeforeReload(({ cause }) => {
     sessionStorage.setItem(
       DRAFT,
-      JSON.stringify({ title, notSaved: cause === "action" }),
+      JSON.stringify({
+        title: title.current!.value,
+        notSaved: cause === "action",
+      }),
     );
   });
 
@@ -894,23 +897,23 @@ export function NewPost() {
     if (!kept) return;
     sessionStorage.removeItem(DRAFT);
     const draft = JSON.parse(kept);
-    setTitle(draft.title);
+    title.current!.value = draft.title;
     setNotSaved(draft.notSaved);
   }, []);
 
   return (
-    <form action={savePost}>
-      <input
-        name="title"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
+    <form action={savePost} onSubmit={() => setNotSaved(false)}>
+      <input ref={title} name="title" />
       <button>Save</button>
       {notSaved && <p role="alert">The site was updated. Save again.</p>}
     </form>
   );
 }
 ```
+
+The input keeps its own value, so typing renders nothing and the hook reads it
+once, when it is needed. A controlled input works the same: the callback always
+sees the latest render's state.
 
 The router restores nothing itself: only the app knows which fields are secret
 and whose words they are. Leave passwords and card numbers out of the record,

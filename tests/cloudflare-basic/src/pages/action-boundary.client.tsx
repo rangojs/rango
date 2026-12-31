@@ -1,6 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ErrorBoundary,
   useAction,
@@ -164,27 +170,26 @@ const KEPT_DRAFT = "ab-kept-draft";
  * the next document, which says whether the save was lost.
  */
 export function KeptDraft() {
-  const [draft, setDraft] = useState("");
+  const draft = useRef<HTMLInputElement>(null);
   const [notSaved, setNotSaved] = useState(false);
   const [, save] = useActionState(addToActionBoundaryCart, 0);
   useBeforeReload(({ url, cause }) => {
-    sessionStorage.setItem(KEPT_DRAFT, JSON.stringify({ draft, url, cause }));
+    sessionStorage.setItem(
+      KEPT_DRAFT,
+      JSON.stringify({ draft: draft.current!.value, url, cause }),
+    );
   });
   useEffect(() => {
     const kept = sessionStorage.getItem(KEPT_DRAFT);
     if (!kept) return;
     sessionStorage.removeItem(KEPT_DRAFT);
-    const { draft, cause } = JSON.parse(kept);
-    setDraft(draft);
-    setNotSaved(cause === "action");
+    const record = JSON.parse(kept);
+    draft.current!.value = record.draft;
+    setNotSaved(record.cause === "action");
   }, []);
   return (
-    <form action={save}>
-      <input
-        data-testid="ab-kept-draft"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-      />
+    <form action={save} onSubmit={() => setNotSaved(false)}>
+      <input ref={draft} data-testid="ab-kept-draft" />
       <p data-testid="ab-kept-notice">{notSaved ? "Nothing was saved." : ""}</p>
     </form>
   );

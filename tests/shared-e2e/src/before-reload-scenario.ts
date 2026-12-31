@@ -84,6 +84,9 @@ export function runBeforeReloadTests(
     await upToDate();
     await draft(page).press("Enter");
     await expect(cart(page)).toHaveText("cart:1");
+    await expect(notice(page)).toBeEmpty();
+    // React empties the form of an action that went through.
+    await expect(draft(page)).toHaveValue("");
   });
 
   test("a navigation from a page older than the server says where it goes, and claims no lost save", async ({

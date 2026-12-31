@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useBeforeReload, type BeforeReloadEvent } from "../../client.js";
 import { createNavigationClient } from "../../browser/navigation-client.js";
@@ -24,12 +24,15 @@ const DRAFT = "draft:post";
 
 /** The skill's example: keeps the draft, puts it back, says what happened. */
 function DraftForm(): ReactNode {
-  const [title, setTitle] = useState("");
+  const title = useRef<HTMLInputElement>(null);
   const [notSaved, setNotSaved] = useState(false);
   useBeforeReload(({ cause }) => {
     sessionStorage.setItem(
       DRAFT,
-      JSON.stringify({ title, notSaved: cause === "action" }),
+      JSON.stringify({
+        title: title.current!.value,
+        notSaved: cause === "action",
+      }),
     );
   });
   useEffect(() => {
@@ -37,17 +40,19 @@ function DraftForm(): ReactNode {
     if (!kept) return;
     sessionStorage.removeItem(DRAFT);
     const draft = JSON.parse(kept);
-    setTitle(draft.title);
+    title.current!.value = draft.title;
     setNotSaved(draft.notSaved);
   }, []);
   return (
-    <form>
-      <input
-        data-testid="title"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      {notSaved && <p role="alert">Nothing was saved.</p>}
+    <form
+      data-testid="form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setNotSaved(false);
+      }}
+    >
+      <input ref={title} data-testid="title" />
+      {notSaved && <p role="alert">The site was updated. Save again.</p>}
     </form>
   );
 }
@@ -76,7 +81,38 @@ describe("renderRoute: router.beforeReload() and useBeforeReload()", () => {
 
     const next = await render();
     expect(next.getByTestId("title")).toHaveProperty("value", "A long title");
-    expect(next.getByRole("alert").textContent).toBe("Nothing was saved.");
+    expect(next.getByRole("alert").textContent).toContain("Save again.");
+
+    fireEvent.submit(next.getByTestId("form"));
+    expect(next.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads the state of the latest render", async () => {
+    const seen: string[] = [];
+    const { router, getByTestId } = await renderRoute(
+      [
+        {
+          path: "/post",
+          Component: () => {
+            const [title, setTitle] = useState("");
+            useBeforeReload(() => seen.push(title));
+            return (
+              <input
+                data-testid="title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            );
+          },
+        },
+      ],
+      { request: "/post" },
+    );
+    const input = getByTestId("title");
+    fireEvent.change(input, { target: { value: "A" } });
+    fireEvent.change(input, { target: { value: "A long title" } });
+    router.beforeReload({ cause: "action" });
+    expect(seen).toEqual(["A long title"]);
   });
 
   it("tells a navigation from an action, and the address about to load", async () => {
@@ -133,7 +169,7 @@ describe("renderRoute: router.beforeReload() and useBeforeReload()", () => {
     const run = vi.fn();
     function Page(): ReactNode {
       const [leaving, setLeaving] = useState(0);
-      // An inline callback: a new function each render, so it registers again.
+      // An inline callback: a new function each render.
       useBeforeReload(() => {
         run();
         if (run.mock.calls.length < 5)
@@ -151,10 +187,22 @@ describe("renderRoute: router.beforeReload() and useBeforeReload()", () => {
   });
 
   it("stops with its component", async () => {
-    const { router, unmount } = await render();
+    const run = vi.fn();
+    const { router, unmount } = await renderRoute(
+      [
+        {
+          path: "/post",
+          Component: () => {
+            useBeforeReload(run);
+            return null;
+          },
+        },
+      ],
+      { request: "/post" },
+    );
     unmount();
     router.beforeReload({ cause: "action" });
-    expect(sessionStorage.length).toBe(0);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 

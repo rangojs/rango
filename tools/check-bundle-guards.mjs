@@ -417,14 +417,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // above: 58454B + 256B, rounded up to the next 128B step.
 //
 // Raised 57.375KB -> 57.75KB on 2026-12-31 for useBeforeReload(), measured on
-// cloudflare-basic from main fec0207 58505B -> 58765B (+260B gzip): router
-// code +189B, and +71B from cloudflare-basic's action-boundary fixture. The
-// navigation store holds the callbacks and decides which answers run them
-// (browser/navigation-store.ts beforeReload), and handleReloadHeader runs them
-// (browser/response-adapter.ts). None of it can load lazily: it runs in the
-// answer that sends the browser away, from a build whose chunks the deploy may
-// have removed. By the owner's rule above: 58765B + 256B, rounded up to the
-// next 128B step.
+// cloudflare-basic from main fec0207 58505B -> 58754B (+249B gzip): +177B in
+// every app, and +72B for the hook, which the chunk drops in an app that never
+// calls it. The navigation store holds the callbacks and decides which answers
+// run them (browser/navigation-store.ts beforeReload), and handleReloadHeader
+// runs them (browser/response-adapter.ts). None of it can load lazily: it runs
+// in the answer that sends the browser away, from a build whose chunks the
+// deploy may have removed. By the owner's rule above: 58754B + 256B, rounded up
+// to the next 128B step.
 const ROUTER_CHUNK_GZIP_MAX = 57.75 * 1024;
 const EAGER_MANIFEST_GZIP_MAX = 2 * 1024;
 
