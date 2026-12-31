@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.40.0 (2026-12-31)
 
-### Added: `useBeforeReload()` tells the app before a deploy reloads the page ([#1483](https://github.com/rangojs/rango/issues/1483))
+### Added: `useBeforeReload()` tells the app before a deploy reloads the page ([#1484](https://github.com/rangojs/rango/pull/1484))
 
 **Before.** When a tab opened before a deploy sent a server action or a
 navigation, the router reloaded the document at once. Typed text was gone, and
