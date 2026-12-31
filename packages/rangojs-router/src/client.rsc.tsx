@@ -60,6 +60,8 @@ export type {
 export { useRouter } from "./browser/react/use-router.js";
 export { usePathname } from "./browser/react/use-pathname.js";
 export { useInterceptSource } from "./browser/react/use-intercept-source.js";
+export { useBeforeReload } from "./browser/react/use-before-reload.js";
+export type { BeforeReloadEvent } from "./browser/types.js";
 export { useSearchParams } from "./browser/react/use-search-params.js";
 export type {
   SearchParamsInit,

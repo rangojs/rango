@@ -309,7 +309,7 @@ export function terminalPlanResponse<TEnv>(
     console.log(
       `[RSC] Version mismatch: client=${url.searchParams.get(WIRE.version)}, server=${ctx.version}. Forcing reload.`,
     );
-    return createReloadResponse(getRequestContext(), plan.reloadUrl);
+    return createReloadResponse(getRequestContext(), plan.reloadUrl, true);
   }
 
   if (plan.mode === "app-switch") {

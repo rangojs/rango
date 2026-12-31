@@ -1,6 +1,6 @@
 ---
 name: hooks
-description: Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. "how do I read the route param in a component", "set the page title from a client component".
+description: Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. "how do I read the route param in a component", "set the page title from a client component", "keep the form's text when a deploy reloads the page" (useBeforeReload).
 argument-hint: [hook-name]
 ---
 
@@ -36,6 +36,7 @@ the one for your case.
 | Stable router actions (push/replace/refresh/…)     | `useRouter()`               | [`./navigation.md`](./navigation.md)                 |
 | Current URL path & matched segments                | `useSegments()`             | [`./navigation.md`](./navigation.md)                 |
 | Pending state inside a `<Link>`                    | `useLinkStatus()`           | [`./navigation.md`](./navigation.md)                 |
+| Keep typed text when a deploy reloads the page     | `useBeforeReload()`         | [`./navigation.md`](./navigation.md)                 |
 | Loader data (streams; suspends until it lands)     | `useLoader()`               | [`./data.md`](./data.md)                             |
 | Loader data with on-demand fetch                   | `useFetchLoader()`          | [`./data.md`](./data.md)                             |
 | Refresh multiple loaders across groups             | `useRefreshLoaders()`       | [`./data.md`](./data.md)                             |
@@ -57,7 +58,7 @@ the one for your case.
 ## Companion files
 
 - [`./navigation.md`](./navigation.md) — `useNavigation`, `useRouter` (incl.
-  `revalidate: false`), `useSegments`, `useLinkStatus`.
+  `revalidate: false`), `useSegments`, `useLinkStatus`, `useBeforeReload`.
 - [`./data.md`](./data.md) — `useLoader`, `useFetchLoader` (shared refetch
   scoping, `key`, `refreshGroup` + `useRefreshLoaders`, load options, file
   uploads).
@@ -95,6 +96,7 @@ the one for your case.
 | `useRouter()`             | Stable router actions                                          | push, replace, refresh, prefetch, back, forward                                 |
 | `useSegments()`           | URL path & segment IDs                                         | path, segmentIds, location                                                      |
 | `useLinkStatus()`         | Link pending state                                             | { pending }                                                                     |
+| `useBeforeReload()`       | Run a callback before a deploy reloads the page                | `void`                                                                          |
 | `useLoader()`             | Loader data (strict)                                           | data, isLoading, error, load, refetch                                           |
 | `useFetchLoader()`        | Loader with on-demand fetch                                    | data, load, isLoading, error, refetch                                           |
 | `useRefreshLoaders()`     | Refresh cross-loader group(s)                                  | `() => (groups: string \| string[]) => Promise<void>`                           |

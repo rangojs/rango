@@ -2805,6 +2805,50 @@ apps), and `e2e/pending-actions.test.ts` (the router app), each in dev and
 production. The case table that maps every case to its pin is in the PR that
 set these rules.
 
+## A Page Older Than the Server
+
+A tab that was open during a deploy still runs the old build, and sends its
+version (`_rsc_v`) with every navigation and action. `classifyRequest`
+(`router/request-classification.ts`) compares it before it resolves a route or
+runs anything, and `terminalPlanResponse` (`rsc/request-stages.ts`) answers with
+a reload. So what does the page get to know before it goes?
+
+`useBeforeReload()` callbacks run synchronously, last before
+`window.location.href` is assigned (`handleReloadHeader`,
+`browser/response-adapter.ts`), with the validated `url` and a `cause`:
+
+- `cause: "action"` promises that the action did not run. An app says "nothing
+  was saved" on the strength of it, and a person who reads that saves again.
+- `X-RSC-Reload` alone cannot carry that promise. Four things send it: a
+  version mismatch, a navigation to a response route, an app switch, and a page
+  handler that answers a re-render with a raw 200. The last one also answers an
+  action after it ran, with the same bytes a mismatch had. So a mismatch says
+  so (`X-RSC-Version-Mismatch`), and only that reload runs the callbacks. A new
+  reason to reload runs none until someone decides it should.
+- They run once for a reload. `NavigationStore.beforeReload(cause)` is taken as
+  a request goes out, and stays silent if another answer ran the callbacks
+  since. A request sent after that runs them again: nothing tells the router
+  that the page stayed (a cancelled `beforeunload` prompt, a reload URL that is
+  a download) or came back from the bfcache, and a second call only overwrites
+  a record, where a missing one loses the text.
+- A navigation never hides a lost action. The action's answer runs the callbacks
+  also when a navigation's came first, and until the next action is sent every
+  later run says `"action"`: a refresh that goes out while the old page is still
+  unloading would otherwise overwrite "not saved" with "nothing lost". Sending
+  an action clears it, since a server that still runs the old build (a rolling
+  deploy) may run that one.
+- A callback that throws is logged, and stops neither the others nor the
+  reload. A blocked (cross-origin) URL calls nothing. A prefetch drops the
+  answer, so the click that follows meets the mismatch itself.
+
+A server older than the header (a rollback across the release that added it)
+sends the reload without it: the page reloads as before, and nobody is told.
+
+Pinned by `src/testing/__tests__/version-mismatch-reload.rsc-test.tsx` (which
+reloads say so), `src/testing/__tests__/render-route-before-reload.test.tsx`
+(the callbacks over the real clients) and the shared scenario `before-reload` in
+`tests/shared-e2e/src/` (both apps, dev and production).
+
 ## Non-Guarantees
 
 - A loader cannot rewrite, by design (`ssr: "await"` included): `rewrite()` is

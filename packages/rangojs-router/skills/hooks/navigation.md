@@ -329,3 +329,52 @@ destination reads during a navigation.
 `pending` lasts longer than `useNavigation().pendingUrl`, which turns `null`
 when the response arrives. While the response streams, a link reads `pending`
 and `pendingUrl` is `null`.
+
+### useBeforeReload()
+
+Run a callback right before the router reloads the document because the page is
+older than the server: a deploy happened while the tab was open. Use it to keep
+typed text, and to say after the reload what was not saved.
+
+```tsx
+"use client";
+import { useBeforeReload } from "@rangojs/router/client";
+
+useBeforeReload(({ url, cause }) => {
+  sessionStorage.setItem(
+    "draft:new-post",
+    JSON.stringify({ title, notSaved: cause === "action" }),
+  );
+});
+```
+
+| Field   | Value          | Meaning                                                                                        |
+| ------- | -------------- | ---------------------------------------------------------------------------------------------- |
+| `url`   | `string`       | The absolute address about to load: the page's own, or a navigation's target                   |
+| `cause` | `"action"`     | The page's last server action met the newer server. It did not run                             |
+| `cause` | `"navigation"` | A navigation, a `router.refresh()` or a background revalidation met it, and no action was lost |
+
+- It only tells. The callback cannot stop, delay or redirect the reload, and a
+  returned promise is not awaited: write to `sessionStorage`, or send with
+  `navigator.sendBeacon()`.
+- The latest rendered callback runs, so it reads current state.
+- A callback that throws is logged. The other callbacks and the reload go on.
+- It runs once for a reload: when several requests were out, the first answer
+  runs it and the others are silent. It runs again when a lost action's answer
+  comes after a navigation's, and when the page stayed after all (the user
+  cancelled your `beforeunload` prompt, or the address was a download) and
+  another request meets the newer server. So overwrite the record instead of
+  adding to it.
+- A navigation never hides a lost action: until the page sends another action,
+  later calls say `"action"` too.
+- It is the same in development and production. With no JavaScript there is
+  nothing to run: a form post is a document request already.
+
+It does not run for any other way off the page: a reload or a link the user
+follows, `location.reload()`, a link to a response route or another app, or a
+page handler that answers with a raw `Response`. After an action, that last one
+means the action did run, so "not saved" would be wrong. Use `pagehide` to hear
+of every exit.
+
+See `/server-actions` → "The page is older than the server" for a form that
+puts the text back.

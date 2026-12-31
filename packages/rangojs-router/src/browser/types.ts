@@ -778,6 +778,34 @@ export interface NavigationStore {
   // UI update notifications
   onUpdate(callback: UpdateSubscriber): () => void;
   emitUpdate(update: NavigationUpdate): void;
+
+  /** Register a useBeforeReload callback; returns its removal. */
+  onBeforeReload(callback: (event: BeforeReloadEvent) => void): () => void;
+  /**
+   * Take the function that runs the useBeforeReload callbacks for one
+   * request, as the request goes out. It does nothing when another answer ran
+   * them since: the page is already going, and that answer spoke for it. A
+   * request sent after that runs them again, because the page may have stayed
+   * (a cancelled `beforeunload` prompt, a reload URL that is a download) or
+   * come back (bfcache), and neither can be observed.
+   *
+   * A lost action is never hidden by a navigation: its answer runs them also
+   * after a navigation's did, and until the next action is sent every later
+   * run says `"action"`, so the record an app overwrites keeps saying it.
+   */
+  beforeReload(cause: BeforeReloadEvent["cause"]): (url: string) => void;
+}
+
+/** What a useBeforeReload callback is told. */
+export interface BeforeReloadEvent {
+  /** The absolute address the browser is about to load. */
+  url: string;
+  /**
+   * `"action"`: the page's last server action met the newer server and did not
+   * run. `"navigation"`: a navigation, a refresh or a revalidation met it, and
+   * no action was lost.
+   */
+  cause: "action" | "navigation";
 }
 
 // ============================================================================

@@ -123,7 +123,8 @@ fetches stay at e2e. `navigate(url, { intercept: true })` is a navigation the
 server intercepts: the page on screen stays under the view and the entry
 records it, so `useInterceptSource()` reads it there and after a back/forward
 onto the entry. `router.prefetch(url)` keeps a page as a prefetch made
-then carries it, and `router.action({ loaders, keepClientCache })` lands a
+then carries it, `router.beforeReload({ cause })` runs the `useBeforeReload()`
+callbacks with no document load, and `router.action({ loaders, keepClientCache })` lands a
 server action's response through production's store, which marks every
 prefetch stale (#1329). A `navigate()` or an `action()` keeps a loader when
 the data it carries for it is the object the page on screen was given (the

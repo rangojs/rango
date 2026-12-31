@@ -1,5 +1,6 @@
 import { validateRedirectOrigin } from "./validate-redirect-origin.js";
 import { PREFETCH_FAILED_ROW } from "../prefetch-markers.js";
+import { VERSION_MISMATCH_HEADER } from "../wire-params.js";
 
 type HeaderResult = { url: string } | "blocked" | null;
 
@@ -76,16 +77,24 @@ export function isForeignRouterId(
 }
 
 /**
- * Handle the X-RSC-Reload control header (server requests a full page reload on
- * a version mismatch). Returns a short-circuit response when the header is
- * present -- emptyResponse() if the URL was blocked by origin validation, or a
- * never-resolving promise while the page reloads -- and null when absent, so
+ * Handle the X-RSC-Reload control header (server requests a full page reload,
+ * e.g. on a version mismatch). Returns a short-circuit response when the header
+ * is present -- emptyResponse() if the URL was blocked by origin validation, or
+ * a never-resolving promise while the page reloads -- and null when absent, so
  * the caller continues processing (e.g. the X-RSC-Redirect check). Scoped to
  * X-RSC-Reload only; redirect handling differs between callers.
+ *
+ * `beforeReload` (NavigationStore.beforeReload) runs for a version mismatch
+ * alone, last before the browser is sent away.
  */
 export function handleReloadHeader(
   response: Response,
-  opts: { onBlocked: () => void; onReload: (url: string) => void },
+  opts: {
+    onBlocked: () => void;
+    onReload: (url: string) => void;
+    /** Undefined before boot registered the store. */
+    beforeReload: ((url: string) => void) | undefined;
+  },
 ): Response | Promise<Response> | null {
   const reload = extractRscHeaderUrl(response, "X-RSC-Reload");
   if (reload === "blocked") {
@@ -94,6 +103,9 @@ export function handleReloadHeader(
   }
   if (reload) {
     opts.onReload(reload.url);
+    if (response.headers.has(VERSION_MISMATCH_HEADER)) {
+      opts.beforeReload?.(reload.url);
+    }
     window.location.href = reload.url;
     return new Promise<Response>(() => {});
   }

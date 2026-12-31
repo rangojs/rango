@@ -120,6 +120,7 @@ import {
   shouldStartViewTransition,
 } from "../browser/partial-update.js";
 import type {
+  BeforeReloadEvent,
   HandleData,
   NavigateOptions,
   NavigateOptionsInternal,
@@ -673,6 +674,21 @@ export interface TestRouterHandle {
     handles: ReadonlyArray<HandleSeed>,
     options?: { pushedBy?: LoaderDefinition<any> },
   ): Promise<void>;
+  /**
+   * Run the tree's `useBeforeReload` callbacks as the reload of a page older
+   * than the server does. `cause` is what met the newer server; `url` is the
+   * address about to load, the page's own when omitted. No document loads
+   * and the page stays: assert what the callback stored, then render again to
+   * test how the next document restores it.
+   *
+   * @example
+   * router.beforeReload({ cause: "action" });
+   * expect(sessionStorage.getItem("draft")).toContain("typed text");
+   */
+  beforeReload(event: {
+    cause: BeforeReloadEvent["cause"];
+    url?: string;
+  }): void;
   /**
    * What `useHandle(handle)` collects over, per segment id: the server's
    * values followed by the client's pushes (`usePushHandle`), as readers
@@ -2060,6 +2076,12 @@ export async function renderRoute(
         );
         eventController.flushRouteState();
       });
+    },
+    beforeReload: ({ cause, url }) => {
+      // Absolute and with no hash, as the server names it.
+      const target = new URL(url ?? "", eventController.getLocation().href);
+      target.hash = "";
+      act(() => store.beforeReload(cause)(target.href));
     },
     handleData: (h) => {
       const merged =
