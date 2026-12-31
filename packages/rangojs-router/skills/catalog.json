@@ -107,7 +107,7 @@
     },
     {
       "name": "hooks",
-      "description": "Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. \"how do I read the route param in a component\", \"set the page title from a client component\".",
+      "description": "Client-side React hooks for navigation, loaders, handles and state in @rangojs/router. Use when a client component needs the current URL, params, search params, the address of the page under an open intercept (useInterceptSource), navigation state, loader data, or handle data (useHandle), or pushes a handle value from client state (usePushHandle, for a page title, Meta tag or breadcrumb from a live value, a draft or a fetch) — e.g. \"how do I read the route param in a component\", \"set the page title from a client component\", \"keep the form's text when a deploy reloads the page\" (useBeforeReload).",
       "argumentHint": "[hook-name]",
       "path": "skills/hooks/SKILL.md"
     },

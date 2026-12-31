@@ -43,6 +43,7 @@
 | `useRouter`                    | The router handle, including `.basename`.                                                                                                                                     |
 | `usePathname`                  | Current committed pathname.                                                                                                                                                   |
 | `useInterceptSource`           | The page under an intercept a `navigate(url, { intercept: true })` opened (its path, search and hash), else `null`; a back/forward onto its entry restores it.                |
+| `useBeforeReload`              | Its callbacks run on `router.beforeReload({ cause, url? })`, with no document load (below).                                                                                   |
 | `useSearchParams`              | Search params from the `request` URL.                                                                                                                                         |
 | `useNonce`                     | SEEDED CSP nonce (`options.nonce`), else `undefined` (the browser default).                                                                                                   |
 | `useLoader` / `useFetchLoader` | SEEDED loader data (read path, not run path). Held-navigation `isLoading` is modeled (below), and `load()` is answered from the seeds ([`load()`](#load-and-refresh-groups)). |
@@ -103,6 +104,10 @@ type RenderRouteResult = RenderResult & {
       handles?: ReadonlyArray<HandleSeed>;
       keepClientCache?: boolean;
     }): Promise<void>;
+    // run the useBeforeReload callbacks, as the reload of a page older than
+    // the server does; `url` is the page's own when omitted. Nothing loads:
+    // assert what was stored, then render again to test the restore
+    beforeReload(event: { cause: "action" | "navigation"; url?: string }): void;
     // what a later useLoader().load() (or refreshGroup refresh) of each
     // loader resolves to; renders nothing
     respondToLoads(options: {

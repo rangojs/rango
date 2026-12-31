@@ -417,6 +417,7 @@ describe("server-action-bridge: the action commit is action", () => {
         rememberDisplayedEntry: vi.fn(),
         getHistoryEntryMemory: vi.fn(() => undefined),
         markCacheAsStaleAndBroadcast: vi.fn(),
+        beforeReload: () => () => {},
         getInterceptSourceUrl: vi.fn(() => null),
         getRouterId: vi.fn(() => undefined),
       } as any,

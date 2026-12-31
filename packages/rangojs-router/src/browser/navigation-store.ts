@@ -1,4 +1,5 @@
 import type {
+  BeforeReloadEvent,
   HistoryEntryMemory,
   NavigationLocation,
   SegmentState,
@@ -465,6 +466,12 @@ export function createNavigationStore(
 
   // UI update subscribers (for re-rendering)
   const updateSubscribers = new Set<UpdateSubscriber>();
+
+  // useBeforeReload callbacks, how many reloads they were told of, and
+  // whether the last action sent was told as lost (NavigationStore.beforeReload).
+  const beforeReloadCallbacks = new Set<(event: BeforeReloadEvent) => void>();
+  let reloadsTold = 0;
+  let actionLost = false;
 
   // Intercept source URL - tracks where the intercept was triggered from
   // Used to maintain intercept context during action revalidation
@@ -1092,6 +1099,31 @@ export function createNavigationStore(
       updateSubscribers.forEach((callback) => {
         callback(update);
       });
+    },
+
+    onBeforeReload(callback: (event: BeforeReloadEvent) => void): () => void {
+      beforeReloadCallbacks.add(callback);
+      return () => {
+        beforeReloadCallbacks.delete(callback);
+      };
+    },
+
+    beforeReload(cause: BeforeReloadEvent["cause"]): (url: string) => void {
+      const isAction = cause === "action";
+      const toldAtSend = reloadsTold;
+      if (isAction) actionLost = false;
+      return (url) => {
+        if (reloadsTold !== toldAtSend && (actionLost || !isAction)) return;
+        reloadsTold++;
+        actionLost ||= isAction;
+        for (const callback of beforeReloadCallbacks) {
+          try {
+            callback({ url, cause: actionLost ? "action" : cause });
+          } catch (error) {
+            console.error("[rango] useBeforeReload failed:", error);
+          }
+        }
+      };
     },
   };
 

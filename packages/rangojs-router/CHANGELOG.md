@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Added: `useBeforeReload()` tells the app before a deploy reloads the page ([#1483](https://github.com/rangojs/rango/issues/1483))
+
+**Before.** When a tab opened before a deploy sent a server action or a
+navigation, the router reloaded the document at once. Typed text was gone, and
+the app could neither keep it nor say that the save never ran.
+
+**Now.** A client component can keep what it needs right before the page goes:
+
+```tsx
+"use client";
+import { useBeforeReload } from "@rangojs/router/client";
+
+useBeforeReload(({ cause }) => {
+  sessionStorage.setItem(
+    "draft:new-post",
+    JSON.stringify({ title, notSaved: cause === "action" }),
+  );
+});
+```
+
+- `cause: "action"` means the page's last action did not run. `"navigation"` is
+  a navigation, a refresh or a revalidation, with no action lost.
+- `url` is the address about to load.
+- The callback runs synchronously right before the reload, and cannot stop it.
+  It can run more than once if the page stays, so overwrite the record.
+- It runs only for a page older than the server, not for other ways off the
+  page. The server marks that reload with a new response header,
+  `X-RSC-Version-Mismatch: 1`; `X-RSC-Reload` is unchanged.
+
+In tests, `router.beforeReload({ cause: "action" })` on a `renderRoute()` result
+runs the callbacks.
+
 ## 0.39.0 (2026-12-25)
 
 ### Added: support for `@cloudflare/vite-plugin` 2 and `cloudflare.config.ts` ([#1479](https://github.com/rangojs/rango/pull/1479))

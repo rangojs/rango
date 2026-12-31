@@ -75,6 +75,7 @@ function setup(payload: unknown, cached: ResolvedSegment[]) {
       state: { key: "k1" },
     })),
     markCacheAsStaleAndBroadcast: vi.fn(),
+    beforeReload: () => () => {},
     getInterceptSourceUrl: vi.fn(() => null),
     getRouterId: vi.fn(() => undefined),
   };

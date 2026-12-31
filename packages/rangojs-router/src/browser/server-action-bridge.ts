@@ -647,6 +647,7 @@ export function createServerActionBridge(
 
       // Send action request with stream tracking
       sent = { url: url.href, page: segmentState.currentUrl };
+      const beforeReload = store.beforeReload("action");
       const responsePromise = fetch(url, {
         method: "POST",
         headers: {
@@ -686,6 +687,7 @@ export function createServerActionBridge(
             // broadcast would only risk hard-reloading a sibling mid-task.
             finalizeAction(true);
           },
+          beforeReload,
         });
         if (reloadResult) return reloadResult;
 

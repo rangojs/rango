@@ -38,3 +38,9 @@ export const WIRE = {
 
 /** The prefix every name in WIRE starts with. */
 export const WIRE_PREFIX = "_rsc_";
+
+/**
+ * Response header beside `X-RSC-Reload`: `1` when the page is of another
+ * build, so the server ran nothing of the request.
+ */
+export const VERSION_MISMATCH_HEADER = "X-RSC-Version-Mismatch";

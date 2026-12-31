@@ -31,6 +31,7 @@ import { rewriteTrail, visitorUrl } from "../server/rewrite-trail.js";
 import { guardRequestHeaders } from "../server/cookie-store.js";
 import { bodylessRequest } from "../server/request-headers.js";
 import type { HandlerContext } from "./handler-context.js";
+import { VERSION_MISMATCH_HEADER } from "../wire-params.js";
 
 /**
  * DEVELOPMENT/TEST ONLY. When the debug cache signal gate is on,
@@ -169,10 +170,16 @@ export function createResponseWithMergedHeaders(
  * first URL of a rewritten request (server/rewrite-trail.ts visitorUrl),
  * else `url` with the internal `_rsc*` params stripped, or `url` as given
  * when it is a string the caller resolved (an action's referer).
+ *
+ * `versionMismatch` tells the client that nothing of the request ran:
+ * useBeforeReload says of an action that it did not run on the strength of
+ * it. Never set it for another reload; an action's re-render can ask for one
+ * after the action ran.
  */
 export function createReloadResponse(
   reqCtx: RequestContext<any> | undefined,
   url: URL | string,
+  versionMismatch?: true,
 ): Response {
   const target =
     rewriteTrail(reqCtx)?.[0] ??
@@ -181,6 +188,7 @@ export function createReloadResponse(
     status: 200,
     headers: {
       "X-RSC-Reload": target,
+      ...(versionMismatch && { [VERSION_MISMATCH_HEADER]: "1" }),
       "content-type": "text/x-component;charset=utf-8",
     },
   });

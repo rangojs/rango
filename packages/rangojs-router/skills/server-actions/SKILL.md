@@ -859,6 +859,71 @@ that must not happen twice (an order, a payment), create a key in the browser,
 send the same key on every retry, and have the action ignore a key it has
 already handled.
 
+### The page is older than the server
+
+After a deploy, a tab that was already open still runs the old build. The
+server answers its next action with a reload instead of running it, so the
+router loads the document again: nothing was saved, the call never settles, and
+no `catch` runs. Without help the user presses Save, and their text is gone.
+
+`useBeforeReload()` runs right before that. Keep the draft, and say after the
+reload what happened:
+
+```tsx
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useBeforeReload } from "@rangojs/router/client";
+import { savePost } from "../actions/posts";
+
+const DRAFT = "draft:new-post";
+
+export function NewPost() {
+  const title = useRef<HTMLInputElement>(null);
+  const [notSaved, setNotSaved] = useState(false);
+
+  useBeforeReload(({ cause }) => {
+    sessionStorage.setItem(
+      DRAFT,
+      JSON.stringify({
+        title: title.current!.value,
+        notSaved: cause === "action",
+      }),
+    );
+  });
+
+  useEffect(() => {
+    const kept = sessionStorage.getItem(DRAFT);
+    if (!kept) return;
+    sessionStorage.removeItem(DRAFT);
+    const draft = JSON.parse(kept);
+    title.current!.value = draft.title;
+    setNotSaved(draft.notSaved);
+  }, []);
+
+  return (
+    <form action={savePost} onSubmit={() => setNotSaved(false)}>
+      <input ref={title} name="title" />
+      <button>Save</button>
+      {notSaved && <p role="alert">The site was updated. Save again.</p>}
+    </form>
+  );
+}
+```
+
+The input keeps its own value, so typing renders nothing and the hook reads it
+once, when it is needed. A controlled input works the same: the callback always
+sees the latest render's state.
+
+The router restores nothing itself: only the app knows which fields are secret
+and whose words they are. Leave passwords and card numbers out of the record,
+and clear it when the user signs out. It never sends the action again either:
+a new build may read the same arguments differently.
+
+`cause: "action"` is the one case where "nothing was saved" is certain. See
+[`useBeforeReload()`](../hooks/navigation.md#usebeforereload) for what else
+runs it, and what does not.
+
 ### Not found from an action
 
 `notFound()` inside an action is handled like any other thrown error: it

@@ -41,7 +41,10 @@ import {
   paramsCandidateKeys,
   type DecodedPrefetch,
 } from "./prefetch/cache.js";
-import { getCommittedPage } from "./navigation-store-handle.js";
+import {
+  getCommittedPage,
+  getRegisteredStore,
+} from "./navigation-store-handle.js";
 import type { SourcePage } from "../prefetch-source-scope.js";
 import { cancelAllPrefetches } from "./prefetch/loader.js";
 import { writePartialParams } from "./wire-protocol.js";
@@ -235,6 +238,7 @@ export function createNavigationClient(
         response: Response,
         source: string,
         resolveStreamComplete: () => void,
+        beforeReload: ((url: string) => void) | undefined,
       ): Response | Promise<Response> => {
         // Version mismatch — server wants a full page reload
         const reloadResult = handleReloadHeader(response, {
@@ -246,6 +250,7 @@ export function createNavigationClient(
               });
             }
           },
+          beforeReload,
         });
         if (reloadResult) return reloadResult;
 
@@ -304,6 +309,7 @@ export function createNavigationClient(
           });
         }
 
+        const beforeReload = getRegisteredStore()?.beforeReload("navigation");
         // `signal` cancels the request until its response arrives
         // (abortUntilResponse). A prefetch: false fill passes its
         // navigation's signal, which stays abortable after the commit
@@ -344,6 +350,7 @@ export function createNavigationClient(
             response,
             "fetch",
             resolveStreamComplete,
+            beforeReload,
           );
           if (validated instanceof Promise) return validated;
 

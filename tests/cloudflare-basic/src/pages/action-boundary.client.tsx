@@ -1,9 +1,16 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ErrorBoundary,
   useAction,
+  useBeforeReload,
   useLoader,
   useNavigation,
 } from "@rangojs/router/client";
@@ -151,6 +158,39 @@ function ActionLostForm() {
   return (
     <form action={save}>
       <button data-testid="ab-lost-form">Form</button>
+    </form>
+  );
+}
+
+const KEPT_DRAFT = "ab-kept-draft";
+
+/**
+ * A draft the page keeps over the reload of a page older than the server
+ * (before-reload-scenario.ts): stored right before the reload, put back by
+ * the next document, which says whether the save was lost.
+ */
+export function KeptDraft() {
+  const draft = useRef<HTMLInputElement>(null);
+  const [notSaved, setNotSaved] = useState(false);
+  const [, save] = useActionState(addToActionBoundaryCart, 0);
+  useBeforeReload(({ url, cause }) => {
+    sessionStorage.setItem(
+      KEPT_DRAFT,
+      JSON.stringify({ draft: draft.current!.value, url, cause }),
+    );
+  });
+  useEffect(() => {
+    const kept = sessionStorage.getItem(KEPT_DRAFT);
+    if (!kept) return;
+    sessionStorage.removeItem(KEPT_DRAFT);
+    const record = JSON.parse(kept);
+    draft.current!.value = record.draft;
+    setNotSaved(record.cause === "action");
+  }, []);
+  return (
+    <form action={save} onSubmit={() => setNotSaved(false)}>
+      <input ref={draft} data-testid="ab-kept-draft" />
+      <p data-testid="ab-kept-notice">{notSaved ? "Nothing was saved." : ""}</p>
     </form>
   );
 }

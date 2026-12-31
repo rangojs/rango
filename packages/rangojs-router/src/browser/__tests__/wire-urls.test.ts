@@ -50,6 +50,7 @@ const store = {
   getRouterId: () => routerId,
   getInterceptSourceUrl: () => null,
   markCacheAsStaleAndBroadcast: () => {},
+  beforeReload: () => () => {},
   markHistoryCacheStale: () => {},
   markCachesStaleAfterWrite: () => {},
 };

@@ -348,7 +348,8 @@ falling through to a misleading 404.
 
 The protection covers fresh, completed-prefetch, and in-flight-prefetch responses.
 For action requests, the reload returns to the same-origin referrer rather than the
-internal action URL. The cache side follows the same correctness rule:
+internal action URL. `useBeforeReload()` tells the app right before the reload, so it
+can keep typed text and say that the action did not run. The cache side follows the same correctness rule:
 `CFCacheStore` and `VercelCacheStore` automatically version their physical keys
 (Cache API and KV keys on Cloudflare): cached RSC data (segment entries, `"use
 cache"` values, loader data) by a data version, a hash of the router's server
