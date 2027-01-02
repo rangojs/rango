@@ -115,8 +115,8 @@ export function ActionLostControls() {
   async function save() {
     try {
       await addToActionBoundaryCart();
-    } catch {
-      setMessage("not confirmed");
+    } catch (error) {
+      setMessage(`not confirmed: ${(error as Error).name}`);
     }
   }
   return (
